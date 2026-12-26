@@ -370,7 +370,7 @@ function render(){
     : `<div class="empty">ยังไม่มีรายการในเดือนนี้ เริ่มบันทึกได้จากแบบฟอร์มด้านบน</div>`;
 
   // Monthly summary table
-  const months = [...group(tx, x=>monthKey(x.date))].keys().filter(Boolean).sort();
+  const months = [...group(tx, x=>monthKey(x.date)).keys()].filter(Boolean).sort();
   if(!months.length){
     $('monthly').innerHTML = `<div class="empty">ยังไม่มีข้อมูลสำหรับสรุปรายเดือน</div>`;
   } else {
@@ -620,7 +620,7 @@ async function downloadZip(){
     }
 
     // Monthly summary CSV
-    const months = [...group(tx, x=>monthKey(x.date))].keys().filter(Boolean).sort();
+    const months = [...group(tx, x=>monthKey(x.date)).keys()].filter(Boolean).sort();
     let csvM = '\ufeffเดือน,ยกมา,รวมเงินฝาก,รวมเบิกออก,คงเหลือสิ้นเดือน,จำนวนรายการ\n';
     let running = 0;
     for(const mm of months){
