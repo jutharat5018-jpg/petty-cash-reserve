@@ -347,6 +347,8 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button id="zip" class="primary" type="button">ดาวน์โหลด ZIP (สลิปแยกโฟลเดอร์ + ตาราง)</button>
         <button id="gd" type="button">ส่งสลิปเข้า Google Drive (API)</button>
+        <button id="sheetSync" type="button">อัปเดต Google Sheets</button>
+        <a id="sheetLink" class="small" href="#" target="_blank" rel="noopener" style="display:none;align-self:center">เปิด Google Sheet ↗</a>
       </div>
       <label style="min-width:240px">กู้คืนจากไฟล์ ZIP
         <input type="file" id="restore" accept=".zip">
@@ -358,7 +360,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
       <div class="content">
         <p class="small" style="margin-bottom:10px">
           <b>ตั้งค่าไว้ให้แล้ว ✅</b> กดปุ่ม <b>"เชื่อมต่อ Google Drive (อัตโนมัติ)"</b> ครั้งเดียวเพื่ออนุญาตสิทธิ์ 
-          หลังจากนั้นทุกครั้งที่กดบันทึกรายการ รูปสลิปจะอัปโหลดขึ้น Google Drive อัตโนมัติที่โฟลเดอร์ <b>สลิป/เดือน/ประเภท-หมวดหมู่/</b>
+          หลังจากนั้นทุกครั้งที่กดบันทึก/แก้ไข/ลบ รูปสลิปจะอัปโหลดขึ้น Google Drive ที่ <b>สลิป/เดือน/ประเภท-หมวดหมู่/</b> และรายละเอียดจะอัปเดตลง <b>Google Sheet "สมุดเงินสำรอง"</b> อัตโนมัติ (3 ชีต: รายการทั้งหมด / สรุปรายเดือน / สรุปหมวดหมู่)
           <br>หมายเหตุ: ต้องล็อกอินด้วยบัญชี Google ที่เพิ่มเป็น Test user (<code>jutharat.aut@pvc.ac.th</code>) และอาจขึ้นหน้าต่างเตือน "แอปยังไม่ได้รับการยืนยัน" → กด <b>Advanced → Go to Petty Cash Reserve (unsafe)</b> ได้เลย
         </p>
         <details style="margin:0 0 10px">
@@ -366,7 +368,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
           <div class="content small">
             <ol style="margin:0 0 8px 18px;padding:0">
               <li>เข้า <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → Credentials</a></li>
-              <li>เปิด <b>Google Drive API</b> และสร้าง <b>OAuth client ID</b> ประเภท <b>Web application</b></li>
+              <li>เปิด <b>Google Drive API</b> และ <b>Google Sheets API</b> แล้วสร้าง <b>OAuth client ID</b> ประเภท <b>Web application</b></li>
               <li>ใน <b>Authorized JavaScript origins</b> ใส่ <code id="gOrigin"></code></li>
               <li>เพิ่มบัญชี Google ของคุณใน <b>Google Auth Platform → Audience → Test users</b></li>
               <li>คัดลอก Client ID มาใส่ช่องด้านล่าง แล้วกด บันทึก → เชื่อมต่อ</li>
@@ -384,7 +386,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
           </div>
         </div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink);font-size:.92rem">
-          <input type="checkbox" id="autoG" style="width:18px;height:18px"> อัปโหลดสลิปขึ้น Google Drive อัตโนมัติทันทีหลังกดบันทึกรายการ
+          <input type="checkbox" id="autoG" style="width:18px;height:18px"> อัปโหลดสลิป + อัปเดต Google Sheets อัตโนมัติทุกครั้งที่บันทึก/แก้ไข/ลบรายการ
         </label>
         <p class="small warn" id="gHint" style="margin-top:8px"></p>
       </div>
@@ -668,6 +670,7 @@ async function saveTx(e){
     } else if($('autoG')?.checked && getClientId()){
       gMsg('บันทึกแล้ว แต่ยังไม่ได้เชื่อมต่อ Google Drive — กด "เชื่อมต่อ Google Drive (อัตโนมัติ)" ครั้งเดียวเพื่อเปิดการซิงก์อัตโนมัติ', 'err');
     }
+    if(typeof autoSyncSheet === 'function') autoSyncSheet();
   }catch(err){
     console.error(err);
     setMsg('บันทึกไม่สำเร็จ กรุณาตรวจข้อมูล หรือใช้รูป JPG/PNG', 'err');
@@ -688,6 +691,7 @@ async function deleteTx(id, btn){
   if(editing && editing.id === id) resetForm();
   render();
   setMsg('ลบรายการแล้ว', 'ok');
+  if(typeof autoSyncSheet === 'function') autoSyncSheet();
 }
 
 function startEdit(id){
@@ -855,6 +859,7 @@ async function restoreZip(e){
     if($('autoG')?.checked && getClientId() && hasGToken()){
       uploadToDrive({quiet:true}).catch(err=>console.error(err));
     }
+    if(typeof autoSyncSheet === 'function') autoSyncSheet();
   }catch(err){
     console.error(err);
     setMsg('กู้คืนไม่สำเร็จ กรุณาใช้ไฟล์ ZIP ที่ดาวน์โหลดจากหน้านี้', 'err');
@@ -1140,6 +1145,7 @@ async function connectDrive(){
     localStorage.setItem(AUTO_G_KEY, '1');
     gMsg('เชื่อมต่อ Google Drive สำเร็จ! กำลังซิงก์สลิปที่มีอยู่...', 'ok');
     await uploadToDrive({quiet:false});
+    await syncToSheet({quiet:true});
   }catch(err){
     console.error(err);
     gMsg('เชื่อมต่อไม่สำเร็จ: ' + (err.message||err) + ' — ' + setupHint(), 'err');
@@ -1272,6 +1278,119 @@ async function uploadToDrive(opts={}){
     btn.disabled = false;
   }
 }
+
+// Google Sheets auto-sync (uses the same Google Drive OAuth token)
+const SHEET_NAME = 'สมุดเงินสำรอง';
+const SHEET_TABS = ['รายการทั้งหมด', 'สรุปรายเดือน', 'สรุปหมวดหมู่'];
+let sheetBusy = false, sheetQueued = false, sheetUrl = '';
+
+async function gFindFileByMime(name, mime, parentId){
+  const q = "name='" + gQ(name) + "' and mimeType='" + mime + "' and '" + parentId + "' in parents and trashed=false";
+  const data = await gFetch('/drive/v3/files?' + new URLSearchParams({q, fields:'files(id,name)', spaces:'drive', pageSize:'1'}));
+  return data.files && data.files[0] ? data.files[0].id : null;
+}
+async function gEnsureSheet(){
+  const existing = await gFindFileByMime(SHEET_NAME, 'application/vnd.google-apps.spreadsheet', 'root');
+  if(existing) return existing;
+  const created = await gFetch('/drive/v3/files', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name:SHEET_NAME, mimeType:'application/vnd.google-apps.spreadsheet', parents:['root']})
+  });
+  return created.id;
+}
+async function gEnsureSheetTabs(id){
+  const meta = await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title,sheets.properties.sheetId,spreadsheetUrl');
+  const sheets = meta.sheets || [];
+  const titles = sheets.map(x => x.properties.title);
+  const requests = [];
+  if(!titles.includes(SHEET_TABS[0])){
+    if(sheets.length){
+      requests.push({updateSheetProperties:{properties:{sheetId:sheets[0].properties.sheetId, title:SHEET_TABS[0]}, fields:'title'}});
+      titles[0] = SHEET_TABS[0];
+    } else {
+      requests.push({addSheet:{properties:{title:SHEET_TABS[0]}}});
+      titles.push(SHEET_TABS[0]);
+    }
+  }
+  for(const t of SHEET_TABS.slice(1)){
+    if(!titles.includes(t)) requests.push({addSheet:{properties:{title:t}}});
+  }
+  if(requests.length){
+    await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({requests})
+    });
+  }
+  return meta.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+}
+async function gSetSheetValues(id, tab, rows){
+  const range = encodeURI("'" + tab.replace(/'/g, "''") + "'!A1");
+  await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + ':clear', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'
+  });
+  if(rows.length){
+    await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + '?valueInputOption=USER_ENTERED', {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({values:rows})
+    });
+  }
+}
+function buildSheetData(){
+  const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+  const rows = [['วันที่','เดือน','ประเภท','หมวดหมู่','จำนวนเงิน (บาท)','รายละเอียด','ผู้เบิก/ผู้ฝาก','เลขที่บิล/หมายเหตุ','จำนวนรูปสลิป','โฟลเดอร์สลิป']];
+  for(const x of sorted){
+    const nPics = safePics(x).length;
+    const folder = nPics ? ('สลิป/' + clean(monthKey(x.date) || 'ไม่ระบุเดือน') + '/' + typeShort(x.type) + '-' + clean(x.cat || 'ไม่ระบุหมวด')) : '';
+    rows.push([x.date||'', monthKey(x.date)||'', typeName(x.type), x.cat||'ไม่ระบุหมวด', Number(x.amt)||0, x.desc||'', x.who||'', x.note||'', nPics, folder]);
+  }
+  const months = [...group(tx, x=>monthKey(x.date)).keys()].filter(Boolean).sort();
+  const mrows = [['เดือน','ยกมา','เงินฝาก','เบิกออก','คงเหลือ','จำนวนรายการ']];
+  let carry = 0;
+  for(const mm of months){
+    const cur = tx.filter(x=>monthKey(x.date)===mm);
+    const inSum = sumAmt(cur.filter(x=>x.type==='in'));
+    const outSum = sumAmt(cur.filter(x=>x.type==='out'));
+    mrows.push([thM(mm), carry, inSum, outSum, carry + inSum - outSum, cur.length]);
+    carry += inSum - outSum;
+  }
+  const crows = [['เดือน','ประเภท','หมวดหมู่','จำนวนรายการ','ยอดรวม (บาท)']];
+  for(const mm of months){
+    for(const type of ['in','out']){
+      const grp = [...group(tx.filter(x=>monthKey(x.date)===mm && x.type===type), x=>x.cat||'ไม่ระบุหมวด')]
+        .sort((a,b)=>sumAmt(b[1])-sumAmt(a[1]));
+      for(const [cat, items] of grp) crows.push([thM(mm), typeName(type), cat, items.length, sumAmt(items)]);
+    }
+  }
+  return { [SHEET_TABS[0]]: rows, [SHEET_TABS[1]]: mrows, [SHEET_TABS[2]]: crows };
+}
+async function syncToSheet(opts={}){
+  if(sheetBusy){ sheetQueued = true; if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets อยู่แล้ว รอสักครู่...'); return; }
+  sheetBusy = true;
+  try{
+    if(!getClientId()) throw new Error('NO_CLIENT_ID');
+    await ensureGAuth();
+    if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets...');
+    const id = await gEnsureSheet();
+    const url = await gEnsureSheetTabs(id);
+    sheetUrl = url;
+    const data = buildSheetData();
+    for(const tab of SHEET_TABS) await gSetSheetValues(id, tab, data[tab]);
+    const link = $('sheetLink');
+    if(link){ link.href = url; link.style.display = ''; }
+    if(!opts.quiet) gMsg('อัปเดต Google Sheets เสร็จแล้ว (รายการทั้งหมด / สรุปรายเดือน / สรุปหมวดหมู่)', 'ok');
+  }catch(err){
+    console.error(err);
+    gMsg('อัปเดต Google Sheets ไม่สำเร็จ: ' + (err.message||err), 'err');
+  }finally{
+    sheetBusy = false;
+    if(sheetQueued){ sheetQueued = false; syncToSheet({quiet:true}); }
+  }
+}
+function autoSyncSheet(){
+  if($('autoG')?.checked && getClientId() && hasGToken()) syncToSheet({quiet:true}).catch(()=>{});
+}
+$('sheetSync').addEventListener('click', ()=>syncToSheet());
 
 $('saveG').addEventListener('click', saveClientId);
 $('connectG').addEventListener('click', connectDrive);
