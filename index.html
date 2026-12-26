@@ -1153,7 +1153,8 @@ async function connectDrive(){
 }
 async function gFetch(path, opts={}){
   const t = await ensureGAuth();
-  const res = await fetch('https://www.googleapis.com' + path, {
+  const url = /^https?:\/\//.test(path) ? path : 'https://www.googleapis.com' + path;
+  const res = await fetch(url, {
     ...opts,
     headers: { ...(opts.headers||{}), Authorization: 'Bearer ' + t.access_token }
   });
@@ -1300,7 +1301,7 @@ async function gEnsureSheet(){
   return created.id;
 }
 async function gEnsureSheetTabs(id){
-  const meta = await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title,sheets.properties.sheetId,spreadsheetUrl');
+  const meta = await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title,sheets.properties.sheetId,spreadsheetUrl');
   const sheets = meta.sheets || [];
   const titles = sheets.map(x => x.properties.title);
   const requests = [];
@@ -1317,7 +1318,7 @@ async function gEnsureSheetTabs(id){
     if(!titles.includes(t)) requests.push({addSheet:{properties:{title:t}}});
   }
   if(requests.length){
-    await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
+    await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({requests})
@@ -1327,11 +1328,11 @@ async function gEnsureSheetTabs(id){
 }
 async function gSetSheetValues(id, tab, rows){
   const range = encodeURI("'" + tab.replace(/'/g, "''") + "'!A1");
-  await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + ':clear', {
+  await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + ':clear', {
     method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'
   });
   if(rows.length){
-    await gFetch('/sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + '?valueInputOption=USER_ENTERED', {
+    await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + '?valueInputOption=USER_ENTERED', {
       method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({values:rows})
     });
   }
