@@ -356,17 +356,23 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
     <details style="margin-top:12px" open>
       <summary>ตั้งค่า "บันทึกรูปสลิปลง Google Drive อัตโนมัติ" (API)</summary>
       <div class="content">
-        <p class="small" style="margin-bottom:8px">
-          ต้องมี <b>Google OAuth Client ID</b> ของคุณเอง (ฟรี) 1 ครั้ง แล้วกด "เชื่อมต่อ Google Drive" เพื่ออนุญาตสิทธิ์ 
+        <p class="small" style="margin-bottom:10px">
+          <b>ตั้งค่าไว้ให้แล้ว ✅</b> กดปุ่ม <b>"เชื่อมต่อ Google Drive (อัตโนมัติ)"</b> ครั้งเดียวเพื่ออนุญาตสิทธิ์ 
           หลังจากนั้นทุกครั้งที่กดบันทึกรายการ รูปสลิปจะอัปโหลดขึ้น Google Drive อัตโนมัติที่โฟลเดอร์ <b>สลิป/เดือน/ประเภท-หมวดหมู่/</b>
+          <br>หมายเหตุ: ต้องล็อกอินด้วยบัญชี Google ที่เพิ่มเป็น Test user (<code>jutharat.aut@pvc.ac.th</code>) และอาจขึ้นหน้าต่างเตือน "แอปยังไม่ได้รับการยืนยัน" → กด <b>Advanced → Go to Petty Cash Reserve (unsafe)</b> ได้เลย
         </p>
-        <ol class="small" style="margin:0 0 10px 18px;padding:0">
-          <li>เข้า <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → APIs &amp; Services → Credentials</a> → สร้างโปรเจกต์ (ถ้ายังไม่มี)</li>
-          <li>เปิด <b>Google Drive API</b> ใน <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Library</a></li>
-          <li><b>+ CREATE CREDENTIALS → OAuth client ID</b> → Application type: <b>Web application</b></li>
-          <li>ใน <b>Authorized JavaScript origins</b> ใส่ <code id="gOrigin"></code></li>
-          <li>คัดลอก <b>Client ID</b> (ลงท้าย <code>.apps.googleusercontent.com</code>) มาใส่ช่องด้านล่างแล้วกด บันทึก → เชื่อมต่อ</li>
-        </ol>
+        <details style="margin:0 0 10px">
+          <summary>ดูขั้นตอนตั้งค่าเอง / เปลี่ยน Client ID</summary>
+          <div class="content small">
+            <ol style="margin:0 0 8px 18px;padding:0">
+              <li>เข้า <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → Credentials</a></li>
+              <li>เปิด <b>Google Drive API</b> และสร้าง <b>OAuth client ID</b> ประเภท <b>Web application</b></li>
+              <li>ใน <b>Authorized JavaScript origins</b> ใส่ <code id="gOrigin"></code></li>
+              <li>เพิ่มบัญชี Google ของคุณใน <b>Google Auth Platform → Audience → Test users</b></li>
+              <li>คัดลอก Client ID มาใส่ช่องด้านล่าง แล้วกด บันทึก → เชื่อมต่อ</li>
+            </ol>
+          </div>
+        </details>
         <div class="grid g2">
           <label>Google OAuth Client ID
             <input id="gClientId" placeholder="xxxxxxxxxxxx.apps.googleusercontent.com">
@@ -1034,6 +1040,7 @@ async function restoreFolderHandle(){
 const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const G_TOKEN_KEY = 'gdrive_token';
 const G_CLIENT_KEY = 'gdrive_client_id';
+const DEFAULT_G_CLIENT_ID = '512067164249-327go586qoakp6bk03rt9tk9isueg7tf.apps.googleusercontent.com';
 const AUTO_G_KEY = 'auto_g_api';
 let gToken = null, gTokenClient = null, gApiReady = false, gUploading = false;
 
@@ -1043,7 +1050,7 @@ function gMsg(text, kind){
   el.textContent = text || '';
   el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
 }
-function getClientId(){ return localStorage.getItem(G_CLIENT_KEY) || ''; }
+function getClientId(){ return localStorage.getItem(G_CLIENT_KEY) || DEFAULT_G_CLIENT_ID; }
 function hasGToken(){
   try{ const t = JSON.parse(localStorage.getItem(G_TOKEN_KEY)||'null'); return !!(t && t.access_token && t.expires_at && Date.now() < t.expires_at - 60000); }catch{ return false; }
 }
@@ -1063,9 +1070,9 @@ function clearClientId(){
   localStorage.removeItem(G_TOKEN_KEY);
   localStorage.removeItem(AUTO_G_KEY);
   gToken = null; gTokenClient = null;
-  $('gClientId').value = '';
+  $('gClientId').value = DEFAULT_G_CLIENT_ID;
   $('autoG').checked = false;
-  gMsg('ล้างการตั้งค่า Google Drive แล้ว', 'ok');
+  gMsg('ยกเลิกการเชื่อมต่อ Google Drive แล้ว (กด เชื่อมต่ออีกครั้งเมื่อต้องการใช้)', 'ok');
 }
 function loadScript(src){
   return new Promise((ok,no)=>{
