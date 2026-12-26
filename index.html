@@ -1,0 +1,1114 @@
+﻿<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>สมุดเงินสำรอง</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3f7f5;--card:#ffffff;--ink:#16312b;--mute:#5f746e;--line:#d4e2dc;
+  --in:#147a5a;--inbg:#e8f6f1;--out:#c23b4a;--outbg:#fdeef0;--accent:#1f6f5f;
+  --folder:#f6e7a8;--fink:#4a3a0a;--shadow:0 1px 2px rgba(0,0,0,.04);
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme=light]){color-scheme:dark;--bg:#101a18;--card:#182624;--ink:#e6efec;--mute:#97aca6;--line:#2f4540;--in:#67d3ab;--inbg:#16342b;--out:#f29aa3;--outbg:#3a1f23;--accent:#67d3ab;--folder:#6a5922;--fink:#fff4c2;--shadow:none}
+}
+*{box-sizing:border-box}
+html{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:18px 14px 40px}
+h1{margin:0;font-size:1.7rem;line-height:1.2}
+h2{font-size:1.05rem;margin:22px 0 8px}
+h3{font-size:.95rem;margin:0 0 8px}
+p{margin:0}
+section,.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow)}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;max-width:100%}
+input:focus,select:focus,button:focus{outline:2px solid #9fd3c3;outline-offset:1px}
+button{cursor:pointer}
+button:hover{filter:brightness(.98)}
+.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.ghost{background:transparent}
+.danger{color:var(--out)}
+.muted{color:var(--mute)}
+.small{font-size:.85rem;color:var(--mute)}
+.grid{display:grid;gap:10px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+label{display:grid;gap:4px;font-size:.86rem;color:var(--mute);min-width:0}
+label>input,label>select,label>textarea{font-size:1rem}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere;align-items:flex-start}
+.row:first-child{border-top:0;padding-top:0}
+.row:last-child{padding-bottom:0}
+.amount{white-space:nowrap;font-weight:700}
+.in{color:var(--in)} .out{color:var(--out)}
+.big{font-size:1.9rem;font-weight:700;line-height:1.1}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:600}
+.pill.in{background:var(--inbg);color:var(--in)}
+.pill.out{background:var(--outbg);color:var(--out)}
+.stat{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.stat .label{font-size:.82rem;color:var(--mute)}
+.stat .val{font-size:1.35rem;font-weight:700;margin-top:2px}
+.hero{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin:10px 0 14px}
+.hero .balance{text-align:right}
+@media(max-width:640px){.hero .balance{text-align:left}}
+.thumb{width:62px;height:62px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer;margin:6px 6px 0 0;vertical-align:top;background:#eee}
+.thumbs{margin-top:2px}
+details{margin:8px 0}
+summary{cursor:pointer;background:var(--folder);color:var(--fink);padding:8px 12px;border-radius:10px;font-weight:500}
+details details{margin-left:14px}
+details .content{padding:8px 2px 2px}
+meter{width:100%;height:10px;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:.82rem}
+td.num,th.num{text-align:right;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.table-wrap{overflow:auto}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.actions button{padding:4px 10px;font-size:.82rem}
+.empty{color:var(--mute);padding:6px 0}
+dialog{max-width:min(96vw,900px);border:0;border-radius:14px;background:var(--card);color:var(--ink);padding:14px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog img{width:auto;height:auto;max-width:100%;max-height:75vh;display:block;border-radius:8px}
+dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}
+.note{background:#fbfdfc;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;color:var(--mute);font-size:.86rem}
+.warn{color:#8a5a00}
+@media(prefers-color-scheme:dark){.warn{color:#f2cf7a}.note{background:#13201e}}
+hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <div>
+      <h1>สมุดเงินสำรอง</h1>
+      <p class="muted">บันทึกเงินฝาก/เบิก แนบสลิป จัดโฟลเดอร์ และสรุปรายเดือน</p>
+    </div>
+    <div class="balance">
+      <div class="small">ยอดคงเหลือล่าสุด (ทุกเดือน)</div>
+      <div class="big" id="balAll">0.00 ฿</div>
+    </div>
+  </div>
+
+  <div class="bar" style="margin-bottom:12px">
+    <label style="min-width:220px">ดูเดือน
+      <input type="month" id="month">
+    </label>
+    <div class="small" id="monthLabel"></div>
+  </div>
+
+  <div class="grid g4" id="sumCards"></div>
+
+  <h2 id="ftitle">บันทึกรายการ</h2>
+  <form id="f" class="card">
+    <div class="grid g2">
+      <label>ประเภท
+        <select id="type">
+          <option value="out">เบิกออก (ใช้เงินสำรอง)</option>
+          <option value="in">ฝากเข้า (เติมเงินสำรอง)</option>
+        </select>
+      </label>
+      <label>วันที่
+        <input type="date" id="date" required>
+      </label>
+      <label>จำนวนเงิน (บาท)
+        <input type="number" id="amt" step="0.01" min="0.01" required placeholder="0.00">
+      </label>
+      <label>หมวดหมู่
+        <input id="cat" list="cats" required placeholder="เช่น ค่าเดินทาง">
+      </label>
+      <datalist id="cats"></datalist>
+      <label>เอาไปทำอะไร / ที่มาของเงิน
+        <input id="desc" required placeholder="รายละเอียดรายการ">
+      </label>
+      <label>ผู้เบิก / ผู้ฝาก
+        <input id="who" placeholder="ชื่อผู้ทำรายการ">
+      </label>
+      <label>เลขที่บิล / อ้างอิง / หมายเหตุ
+        <input id="note" placeholder="เช่น INV-001">
+      </label>
+      <label>รูปบิล / สลิป (แนบได้หลายรูป)
+        <input type="file" id="pics" accept="image/*" multiple>
+      </label>
+    </div>
+    <div id="editPics" class="small" style="margin-top:8px"></div>
+    <div class="bar" style="margin-top:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="primary" id="save" type="submit">บันทึกรายการ</button>
+        <button type="button" id="cancel" class="ghost" hidden>ยกเลิกการแก้ไข</button>
+      </div>
+      <div class="small" id="msg" role="status" aria-live="polite"></div>
+    </div>
+  </form>
+
+  <h2>วันนี้เอาเงินสำรองออกไปทำอะไร</h2>
+  <section id="today"></section>
+
+  <h2>รวมเงินฝาก (เดือนที่เลือก)</h2>
+  <section id="depositSum"></section>
+
+  <h2>สรุปตามหมวดหมู่ (เดือนที่เลือก)</h2>
+  <section id="catSum"></section>
+
+  <h2>รายการเดือนนี้</h2>
+  <section id="list"></section>
+
+  <h2>สรุปแยกรายเดือน</h2>
+  <section>
+    <div class="table-wrap" id="monthly"></div>
+  </section>
+
+  <h2>โฟลเดอร์สลิป (จัดตามเดือน / ประเภท-หมวดหมู่)</h2>
+  <section id="folders"></section>
+
+  <h2>บันทึกลงโฟลเดอร์ "สลิป" อัตโนมัติ (แนะนำสำหรับ Google Drive)</h2>
+  <section>
+    <div class="note">
+      วิธีที่ "บันทึกเอง" ได้จริงบนเครื่องนี้: เลือกโฟลเดอร์ปลายทางชื่อ <b>สลิป</b> (เช่น โฟลเดอร์ใน Google Drive ของ Google Drive for Desktop) 
+      แล้วเปิดตัวเลือกบันทึกอัตโนมัติ ระบบจะสร้างไฟล์รูปให้ตามโครงสร้าง <b>สลิป/เดือน/ประเภท-หมวดหมู่/รูป.jpg</b> ทุกครั้งที่บันทึกรายการ 
+      และ Google Drive จะซิงก์ขึ้นคลาวด์ให้เอง. <span class="small">(รองรับ Chrome/Edge บน Windows)</span>
+    </div>
+    <div class="bar" style="margin-top:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button id="pickDir" class="primary" type="button">เลือกโฟลเดอร์ปลายทาง (Google Drive/สลิป)</button>
+        <button id="syncDir" type="button">ซิงก์สลิปทั้งหมดไปโฟลเดอร์</button>
+        <button id="forgetDir" type="button" class="ghost">ยกเลิกการเชื่อมโฟลเดอร์</button>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;min-width:260px;color:var(--ink);font-size:.92rem">
+        <input type="checkbox" id="autoDir" style="width:18px;height:18px"> บันทึกสลิปลงโฟลเดอร์อัตโนมัติเมื่อบันทึกรายการ
+      </label>
+    </div>
+    <div class="small" id="dirMsg" style="margin-top:8px" role="status" aria-live="polite"></div>
+  </section>
+
+  <h2>สำรองข้อมูล / ส่งขึ้น Google Drive</h2>
+  <section>
+    <div class="note">
+      ข้อมูลและรูปสลิปเก็บไว้ในเบราว์เซอร์เครื่องนี้. แนะนำให้ดาวน์โหลด ZIP เป็นประจำ หรือใช้การเชื่อมโฟลเดอร์ด้านบนเพื่อให้บันทึกรูปลง Google Drive อัตโนมัติ.
+      ไฟล์ ZIP จะจัดโฟลเดอร์เป็น <b>สลิป/เดือน/ประเภท-หมวดหมู่/รูป.jpg</b> พร้อมตารางรายการ.
+    </div>
+    <div class="bar" style="margin-top:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button id="zip" class="primary" type="button">ดาวน์โหลด ZIP (สลิปแยกโฟลเดอร์ + ตาราง)</button>
+        <button id="gd" type="button">ส่งสลิปเข้า Google Drive (API)</button>
+      </div>
+      <label style="min-width:240px">กู้คืนจากไฟล์ ZIP
+        <input type="file" id="restore" accept=".zip">
+      </label>
+    </div>
+    <div class="small" id="gmsg" style="margin-top:8px" role="status" aria-live="polite"></div>
+    <details style="margin-top:12px">
+      <summary>ตั้งค่าส่งเข้า Google Drive ผ่าน API (ขั้นสูง/ตัวเลือก)</summary>
+      <div class="content">
+        <p class="small" style="margin-bottom:8px">
+          วิธีนี้ส่งขึ้น Google Drive โดยตรงผ่าน Google API ต้องมี OAuth Client ID และเปิดหน้าเว็บผ่าน http://localhost (ไฟล์แบบ file:// มักใช้ไม่ได้).
+          ถ้าต้องการแบบง่ายและอัตโนมัติ แนะนำใช้ "เลือกโฟลเดอร์ปลายทาง" ด้านบน แล้วเลือกโฟลเดอร์ Google Drive ในเครื่องแทน.
+        </p>
+        <div class="grid g2">
+          <label>Google OAuth Client ID
+            <input id="gClientId" placeholder="xxxxxxxxxxxx.apps.googleusercontent.com">
+          </label>
+          <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap">
+            <button type="button" id="saveG">บันทึกการตั้งค่า</button>
+            <button type="button" id="clearG" class="ghost">ล้างการตั้งค่า</button>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink);font-size:.92rem">
+          <input type="checkbox" id="autoG" style="width:18px;height:18px"> ส่งสลิปขึ้น Google Drive API อัตโนมัติหลังบันทึก (เมื่อเชื่อมต่อแล้ว)
+        </label>
+        <p class="small warn" id="gHint" style="margin-top:8px"></p>
+      </div>
+    </details>
+  </section>
+
+  <dialog id="view">
+    <div class="dlgbar">
+      <div class="small" id="vmeta"></div>
+      <form method="dialog"><button>ปิด</button></form>
+    </div>
+    <img id="vimg" alt="รูปบิลหรือสลิป">
+  </dialog>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const E = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const money = n => Number(n || 0).toLocaleString('th-TH', {minimumFractionDigits:2, maximumFractionDigits:2});
+const money0 = n => Number(n || 0).toLocaleString('th-TH', {minimumFractionDigits:0, maximumFractionDigits:2});
+const d = new Date();
+const today = new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const thD = s => { const x=new Date(s+'T12:00'); return isNaN(x)?s:x.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}); };
+const thM = s => { const x=new Date(s+'-01T12:00'); return isNaN(x)?s:x.toLocaleDateString('th-TH',{month:'long',year:'numeric'}); };
+const monthKey = s => String(s||'').slice(0,7);
+const clean = s => String(s||'').replace(/[\\/:*?"<>|.]/g,'_').replace(/\s+/g,' ').trim().slice(0,50) || 'รายการ';
+const typeName = t => t==='in' ? 'ฝากเข้า' : 'เบิกออก';
+const typeShort = t => t==='in' ? 'ฝาก' : 'เบิก';
+
+let db, tx = [], editing = null;
+const req = r => new Promise((ok,no)=>{ r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); });
+const store = m => db.transaction('tx', m).objectStore('tx');
+const total = (a,t) => a.filter(x=>x.type===t).reduce((s,x)=>s + Math.round((+x.amt||0)*100), 0) / 100;
+const sumAmt = a => a.reduce((s,x)=>s + Math.round((+x.amt||0)*100), 0) / 100;
+const safePics = x => (x.pics||[]).filter(p => typeof p === 'string' && p.startsWith('data:image/'));
+const escCsv = v => '"' + String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""') + '"';
+
+function group(arr, keyFn){
+  const m = new Map();
+  for(const x of arr){ const k = keyFn(x); if(!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  return m;
+}
+
+function setMsg(text, kind){
+  const el = $('msg');
+  el.textContent = text || '';
+  el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
+}
+
+function thumbHtml(x, editable){
+  const pics = safePics(x);
+  if(!pics.length) return '';
+  return `<div class="thumbs">` + pics.map((p,i)=>
+    `<img class="thumb" src="${E(p)}" data-view="${E(x.id)}" data-pic="${i}" alt="สลิป ${E(x.desc)}" title="คลิกเพื่อดูรูป">`
+  ).join('') + `</div>`;
+}
+
+function rowHtml(x, withActions){
+  const picsCount = safePics(x).length;
+  const meta = [thD(x.date), x.cat, x.who ? 'ผู้ทำรายการ: '+x.who : '', x.note ? 'อ้างอิง: '+x.note : '', picsCount ? `สลิป ${picsCount} รูป` : ''].filter(Boolean);
+  return `<div class="row">
+    <div style="min-width:0;flex:1">
+      <div><span class="pill ${x.type==='in'?'in':'out'}">${typeName(x.type)}</span> <b>${E(x.desc||'-')}</b></div>
+      <div class="small">${meta.map(E).join(' · ')}</div>
+      ${thumbHtml(x, false)}
+      ${withActions ? `<div class="actions">
+        <button type="button" data-edit="${E(x.id)}">แก้ไข</button>
+        <button type="button" data-del="${E(x.id)}" class="danger">ลบ</button>
+      </div>` : ''}
+    </div>
+    <div class="amount ${x.type==='in'?'in':'out'}">${x.type==='in'?'+':'−'}${money(x.amt)}</div>
+  </div>`;
+}
+
+function getMonthTx(m){
+  return tx.filter(x => monthKey(x.date) === m).sort((a,b)=> (b.date||'').localeCompare(a.date||'') || String(b.id).localeCompare(String(a.id)));
+}
+
+function render(){
+  const m = $('month').value || today.slice(0,7);
+  $('month').value = m;
+  $('monthLabel').textContent = 'กำลังดู: ' + thM(m);
+
+  const cur = getMonthTx(m);
+  const before = tx.filter(x => monthKey(x.date) < m);
+  const open = total(before,'in') - total(before,'out');
+  const tin = total(cur,'in');
+  const tout = total(cur,'out');
+  const close = open + tin - tout;
+  const balAll = total(tx,'in') - total(tx,'out');
+
+  $('balAll').textContent = money(balAll) + ' ฿';
+  $('sumCards').innerHTML = [
+    {label:'ยอดยกมา (ต้นเดือน)', val: open, cls:''},
+    {label:'รวมเงินฝากเดือนนี้', val: tin, cls:'in'},
+    {label:'รวมเบิกออกเดือนนี้', val: tout, cls:'out'},
+    {label:'คงเหลือสิ้นเดือน', val: close, cls: close < 0 ? 'out' : 'in'}
+  ].map(s => `<div class="stat"><div class="label">${s.label}</div><div class="val ${s.cls}">${money(s.val)} ฿</div></div>`).join('');
+
+  // Today
+  const todays = tx.filter(x => x.date === today && x.type === 'out').sort((a,b)=>String(b.id).localeCompare(String(a.id)));
+  $('today').innerHTML = todays.length
+    ? `<div style="margin-bottom:8px"><b>วันนี้เบิกออกทั้งหมด ${money(total(todays,'out'))} บาท</b> <span class="small">(${todays.length} รายการ)</span></div>` + todays.map(x=>rowHtml(x,false)).join('')
+    : `<div class="empty">วันนี้ (${thD(today)}) ยังไม่มีรายการเบิกออก</div>`;
+
+  // Deposit summary
+  const deposits = cur.filter(x=>x.type==='in');
+  if(!deposits.length){
+    $('depositSum').innerHTML = `<div class="empty">เดือนนี้ยังไม่มีรายการเงินฝาก</div>`;
+  } else {
+    const byCat = [...group(deposits, x=>x.cat || 'ไม่ระบุหมวด')].sort((a,b)=>sumAmt(b[1])-sumAmt(a[1]));
+    $('depositSum').innerHTML = `<div style="margin-bottom:8px"><b class="in">รวมเงินฝาก ${money(tin)} บาท</b> <span class="small">(${deposits.length} รายการ)</span></div>`
+      + byCat.map(([cat, items]) => `
+        <details>
+          <summary>📥 ${E(cat)} — ${money(sumAmt(items))} บาท (${items.length} รายการ)</summary>
+          <div class="content">${items.map(x=>rowHtml(x,false)).join('')}</div>
+        </details>`).join('');
+  }
+
+  // Category summary
+  const catsOut = [...group(cur.filter(x=>x.type==='out'), x=>x.cat || 'ไม่ระบุหมวด')].sort((a,b)=>sumAmt(b[1])-sumAmt(a[1]));
+  const catsIn = [...group(cur.filter(x=>x.type==='in'), x=>x.cat || 'ไม่ระบุหมวด')].sort((a,b)=>sumAmt(b[1])-sumAmt(a[1]));
+  const catBlock = (title, cls, entries, all) => {
+    if(!entries.length) return `<div class="empty">ไม่มีรายการ${title}ในเดือนนี้</div>`;
+    return `<h3 class="${cls}" style="margin-top:${title==='เบิกออก'?'0':'14px'}">${title} รวม ${money(all)} บาท</h3>` + entries.map(([cat, items])=>{
+      const v = sumAmt(items);
+      const pct = all > 0 ? (v/all*100) : 0;
+      return `<div style="margin:10px 0">
+        <div class="bar" style="gap:8px"><div><b>${E(cat)}</b> <span class="small">(${items.length} รายการ)</span></div><div class="${cls}" style="font-weight:700">${money(v)} บาท</div></div>
+        <meter min="0" max="${all || 1}" value="${v}"></meter>
+        <div class="small">${pct.toFixed(1)}% ของ${title}เดือนนี้</div>
+        <details><summary>ดูรายการในหมวดนี้</summary><div class="content">${items.map(x=>rowHtml(x,false)).join('')}</div></details>
+      </div>`;
+    }).join('');
+  };
+  $('catSum').innerHTML = catBlock('เบิกออก','out',catsOut,tout) + `<hr class="sep">` + catBlock('เงินฝาก','in',catsIn,tin);
+
+  // List
+  $('list').innerHTML = cur.length
+    ? `<div class="small" style="margin-bottom:8px">${cur.length} รายการในเดือนนี้</div>` + cur.map(x=>rowHtml(x,true)).join('')
+    : `<div class="empty">ยังไม่มีรายการในเดือนนี้ เริ่มบันทึกได้จากแบบฟอร์มด้านบน</div>`;
+
+  // Monthly summary table
+  const months = [...group(tx, x=>monthKey(x.date))].keys().filter(Boolean).sort();
+  if(!months.length){
+    $('monthly').innerHTML = `<div class="empty">ยังไม่มีข้อมูลสำหรับสรุปรายเดือน</div>`;
+  } else {
+    let running = 0;
+    const rows = months.map(mm => {
+      const items = tx.filter(x=>monthKey(x.date)===mm);
+      const i = total(items,'in');
+      const o = total(items,'out');
+      const openM = running;
+      running = running + i - o;
+      const isCurrent = mm === m;
+      return `<tr ${isCurrent?'style="background:rgba(31,111,95,.07)"':''}>
+        <td>${isCurrent?'<b>':''}${E(thM(mm))}${isCurrent?' (กำลังดู)</b>':''}</td>
+        <td class="num">${money(openM)}</td>
+        <td class="num in">${money(i)}</td>
+        <td class="num out">${money(o)}</td>
+        <td class="num" style="font-weight:700">${money(running)}</td>
+        <td class="num">${items.length}</td>
+      </tr>`;
+    }).join('');
+    $('monthly').innerHTML = `<table>
+      <thead><tr><th>เดือน</th><th class="num">ยกมา</th><th class="num">เงินฝาก</th><th class="num">เบิกออก</th><th class="num">คงเหลือ</th><th class="num">รายการ</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+
+  // Folders
+  const withPics = tx.filter(x => safePics(x).length).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(!withPics.length){
+    $('folders').innerHTML = `<div class="empty">ยังไม่มีรูปสลิป เมื่อแนบรูป ระบบจะจัดเข้าโฟลเดอร์ตามเดือนและหมวดหมู่ให้เอง</div>`;
+  } else {
+    const byMonth = [...group(withPics, x=>monthKey(x.date))].sort((a,b)=>b[0].localeCompare(a[0]));
+    $('folders').innerHTML = byMonth.map(([mm, items]) => {
+      const byCat = [...group(items, x => `${typeShort(x.type)} - ${x.cat || 'ไม่ระบุหมวด'}`)].sort((a,b)=>a[0].localeCompare(b[0],'th'));
+      const picCount = items.reduce((s,x)=>s+safePics(x).length,0);
+      return `<details>
+        <summary>📁 สลิป / ${E(thM(mm))} <span class="small" style="font-weight:400">(${items.length} รายการ, ${picCount} รูป)</span></summary>
+        <div class="content">
+          ${byCat.map(([cat, arr]) => `
+            <details>
+              <summary>📁 ${E(cat)} <span class="small" style="font-weight:400">(${arr.length} รายการ)</span></summary>
+              <div class="content">
+                ${arr.map(x => {
+                  const pics = safePics(x);
+                  return `<div style="padding:8px 0;border-top:1px solid var(--line)">
+                    <div class="small"><b>${E(thD(x.date))}</b> · ${E(x.desc||'-')} · <span class="${x.type==='in'?'in':'out'}">${money(x.amt)} บาท</span>${x.note?' · '+E(x.note):''}</div>
+                    <div class="thumbs">${pics.map((p,i)=>`<img class="thumb" src="${E(p)}" data-view="${E(x.id)}" data-pic="${i}" alt="สลิป">`).join('')}</div>
+                    <div class="small muted">ชื่อไฟล์เมื่อส่งออก: ${E(clean(x.date))}_${E(clean(x.desc))}_${E(String(x.id).slice(-6))}_*.jpg</div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </details>`).join('')}
+        </div>
+      </details>`;
+    }).join('');
+  }
+
+  // Datalist
+  const defaults = ['เติมเงินสำรอง','ค่าเดินทาง','ค่าน้ำมัน','ค่าอาหาร','อุปกรณ์สำนักงาน','ค่าซ่อมแซม','ค่าสาธารณูปโภค','วัสดุสิ้นเปลือง','ค่าขนส่ง','อื่นๆ'];
+  const cats = [...new Set([...defaults, ...tx.map(x=>x.cat).filter(Boolean)])];
+  $('cats').innerHTML = cats.map(c=>`<option value="${E(c)}">`).join('');
+}
+function shrink(file){
+  return new Promise((ok,no)=>{
+    if(!file || !file.type.startsWith('image/')) return no(new Error('not image'));
+    const u = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      try{
+        const max = 1600;
+        const k = Math.min(1, max/Math.max(im.width, im.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * k));
+        c.height = Math.max(1, Math.round(im.height * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0,0,c.width,c.height);
+        g.drawImage(im,0,0,c.width,c.height);
+        URL.revokeObjectURL(u);
+        ok(c.toDataURL('image/jpeg', .82));
+      }catch(e){ URL.revokeObjectURL(u); no(e); }
+    };
+    im.onerror = (e)=>{ URL.revokeObjectURL(u); no(e); };
+    im.src = u;
+  });
+}
+
+function resetForm(){
+  editing = null;
+  $('f').reset();
+  $('date').value = today;
+  $('cancel').hidden = true;
+  $('ftitle').textContent = 'บันทึกรายการ';
+  $('save').textContent = 'บันทึกรายการ';
+  $('editPics').innerHTML = '';
+}
+
+function showEditPics(){
+  if(!editing){ $('editPics').innerHTML=''; return; }
+  const pics = safePics(editing);
+  if(!pics.length){ $('editPics').innerHTML = '<span class="muted">รายการนี้ยังไม่มีรูปแนบ</span>'; return; }
+  $('editPics').innerHTML = '<div class="muted" style="margin-bottom:4px">รูปเดิมที่แนบไว้ (กดลบรูปเพื่อนำออก):</div>' +
+    pics.map((p,i)=>`<span style="display:inline-block;position:relative;margin:4px 6px 0 0;vertical-align:top">
+      <img class="thumb" src="${E(p)}" data-view="${E(editing.id)}" data-pic="${i}" style="margin:0">
+      <button type="button" data-rmpic="${i}" style="position:absolute;top:-6px;right:-6px;border-radius:999px;padding:0 7px;line-height:1.5;font-size:.75rem;background:var(--card)">ลบ</button>
+    </span>`).join('');
+}
+
+async function saveTx(e){
+  e.preventDefault();
+  $('save').disabled = true;
+  setMsg('กำลังบันทึก...');
+  try{
+    const files = [...$('pics').files || []];
+    const newPics = [];
+    for(const file of files){
+      newPics.push(await shrink(file));
+    }
+    const x = {
+      id: editing?.id || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8)),
+      type: $('type').value,
+      date: $('date').value,
+      amt: +$('amt').value,
+      cat: $('cat').value.trim(),
+      desc: $('desc').value.trim(),
+      who: $('who').value.trim(),
+      note: $('note').value.trim(),
+      pics: [...(editing?.pics || []), ...newPics],
+      updatedAt: new Date().toISOString()
+    };
+    if(!x.date || !x.cat || !x.desc || !(x.amt > 0)) throw new Error('invalid');
+    await req(store('readwrite').put(x));
+    tx = tx.filter(y => y.id !== x.id).concat(x);
+    $('month').value = monthKey(x.date);
+    const savedItem = x;
+    resetForm();
+    render();
+    setMsg(newPics.length ? บันทึกแล้ว (เพิ่มรูป  รูป) : 'บันทึกแล้ว', 'ok');
+    // auto sync to local/Google Drive folder (File System Access API)
+    if(typeof dirHandle !== 'undefined' && autoDir?.checked && dirHandle){
+      syncItemsToFolder([savedItem], {quiet:false}).catch(err=>{ console.error(err); dirMsg('บันทึกข้อมูลแล้ว แต่ซิงก์โฟลเดอร์ไม่สำเร็จ: '+(err.message||err), 'err'); });
+    }
+    // optional auto upload via Google Drive API
+    if(autoG?.checked && getClientId()){
+      uploadToDrive({quiet:false, onlyIds:new Set([savedItem.id])}).catch(err=>console.error(err));
+    }
+  }catch(err){
+    console.error(err);
+    setMsg('บันทึกไม่สำเร็จ กรุณาตรวจข้อมูล หรือใช้รูป JPG/PNG', 'err');
+  }finally{
+    $('save').disabled = false;
+  }
+}
+
+async function deleteTx(id, btn){
+  if(!btn.dataset.sure){
+    btn.dataset.sure = '1';
+    btn.textContent = 'กดอีกครั้งเพื่อลบ';
+    setTimeout(()=>{ if(btn.dataset.sure){ delete btn.dataset.sure; btn.textContent='ลบ'; } }, 2500);
+    return;
+  }
+  await req(store('readwrite').delete(id));
+  tx = tx.filter(x => x.id !== id);
+  if(editing && editing.id === id) resetForm();
+  render();
+  setMsg('ลบรายการแล้ว', 'ok');
+}
+
+function startEdit(id){
+  const x = tx.find(y => y.id === id);
+  if(!x) return;
+  editing = JSON.parse(JSON.stringify(x));
+  $('type').value = editing.type || 'out';
+  $('date').value = editing.date || today;
+  $('amt').value = editing.amt;
+  $('cat').value = editing.cat || '';
+  $('desc').value = editing.desc || '';
+  $('who').value = editing.who || '';
+  $('note').value = editing.note || '';
+  $('pics').value = '';
+  $('cancel').hidden = false;
+  $('ftitle').textContent = 'แก้ไขรายการ';
+  $('save').textContent = 'บันทึกการแก้ไข';
+  showEditPics();
+  setMsg('กำลังแก้ไขรายการ (รูปใหม่จะถูกเพิ่มต่อจากรูปเดิม)', '');
+  $('f').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  if(!(t instanceof HTMLElement)) return;
+
+  const viewId = t.dataset.view;
+  if(viewId && t.tagName === 'IMG'){
+    const x = tx.find(y=>y.id===viewId);
+    const pics = safePics(x||{});
+    const i = +(t.dataset.pic||0);
+    if(pics[i]){
+      $('vimg').src = pics[i];
+      $('vmeta').textContent = x ? `${thD(x.date)} · ${x.desc||''} · ${money(x.amt)} บาท` : '';
+      $('view').showModal();
+    }
+    return;
+  }
+
+  if(t.dataset.edit){ startEdit(t.dataset.edit); return; }
+  if(t.dataset.del){ await deleteTx(t.dataset.del, t); return; }
+
+  if(t.dataset.rmpic !== undefined && editing){
+    const i = +t.dataset.rmpic;
+    editing.pics = safePics(editing).filter((_,idx)=>idx!==i);
+    showEditPics();
+    return;
+  }
+});
+
+$('f').addEventListener('submit', saveTx);
+$('cancel').addEventListener('click', ()=>{ resetForm(); setMsg('ยกเลิกการแก้ไขแล้ว'); });
+$('month').addEventListener('change', render);
+// ZIP export / restore
+async function downloadZip(){
+  const btn = $('zip');
+  btn.disabled = true;
+  setMsg('กำลังสร้างไฟล์ ZIP...');
+  try{
+    const z = new JSZip();
+    const rows = [...tx].sort((a,b)=> (a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+    let csv = '\ufeffวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป,โฟลเดอร์สลิป\n';
+    const slipRoot = z.folder('สลิป');
+
+    for(let n=0; n<rows.length; n++){
+      const x = rows[n];
+      const mm = monthKey(x.date) || 'ไม่ระบุเดือน';
+      const typeFolder = `${typeShort(x.type)}-${clean(x.cat || 'ไม่ระบุหมวด')}`;
+      const folderPath = `สลิป/${clean(mm)}/${typeFolder}/`;
+      csv += [
+        x.date, typeName(x.type), x.cat, x.desc, x.who, x.note, (+x.amt||0).toFixed(2), safePics(x).length, folderPath
+      ].map(escCsv).join(',') + '\n';
+
+      const pics = safePics(x);
+      for(let i=0; i<pics.length; i++){
+        const ext = pics[i].startsWith('data:image/png') ? 'png' : 'jpg';
+        const name = `${clean(x.date)}_${String(n+1).padStart(3,'0')}_${i+1}_${clean(x.desc)}_${clean(String(x.id).slice(-6))}.${ext}`;
+        const data = pics[i].split(',')[1];
+        if(data) slipRoot.folder(clean(mm)).folder(typeFolder).file(name, data, {base64:true});
+      }
+    }
+
+    // Monthly summary CSV
+    const months = [...group(tx, x=>monthKey(x.date))].keys().filter(Boolean).sort();
+    let csvM = '\ufeffเดือน,ยกมา,รวมเงินฝาก,รวมเบิกออก,คงเหลือสิ้นเดือน,จำนวนรายการ\n';
+    let running = 0;
+    for(const mm of months){
+      const items = tx.filter(x=>monthKey(x.date)===mm);
+      const i = total(items,'in');
+      const o = total(items,'out');
+      const openM = running;
+      running = openM + i - o;
+      csvM += [mm, openM.toFixed(2), i.toFixed(2), o.toFixed(2), running.toFixed(2), items.length].map(escCsv).join(',') + '\n';
+    }
+
+    z.file('รายการทั้งหมด.csv', csv);
+    z.file('สรุปรายเดือน.csv', csvM);
+    z.file('backup.json', JSON.stringify({version:1, exportedAt:new Date().toISOString(), items: tx}, null, 2));
+    z.file('อ่านก่อน.txt', [
+      'สมุดเงินสำรอง - ไฟล์สำรองข้อมูล',
+      '',
+      '- โฟลเดอร์ "สลิป" จัดรูปตาม เดือน / ประเภท-หมวดหมู่',
+      '- สามารถคัดลอกโฟลเดอร์ "สลิป" ไปวางใน Google Drive ได้',
+      '- ไฟล์ "รายการทั้งหมด.csv" เปิดด้วย Excel/Google Sheets ได้',
+      '- ไฟล์ "backup.json" ใช้สำหรับกู้คืนข้อมูลกลับเข้าหน้าเว็บนี้',
+      '- ไฟล์ "สรุปรายเดือน.csv" คือสรุปยอดยกมา ฝาก เบิก คงเหลือรายเดือน',
+    ].join('\n'));
+
+    const blob = await z.generateAsync({type:'blob', compression:'DEFLATE', compressionOptions:{level:6}});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `เงินสำรอง-${today}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+    setMsg('ดาวน์โหลด ZIP แล้ว นำโฟลเดอร์ "สลิป" ไปวางใน Google Drive ได้', 'ok');
+  }catch(err){
+    console.error(err);
+    setMsg('สร้าง ZIP ไม่สำเร็จ', 'err');
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+async function restoreZip(e){
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  if(!confirm('ต้องการกู้คืนข้อมูลจากไฟล์ ZIP นี้ใช่ไหม? รายการที่มีรหัสเดียวกันจะถูกอัปเดต')) { e.target.value=''; return; }
+  setMsg('กำลังอ่านไฟล์สำรอง...');
+  try{
+    const z = await JSZip.loadAsync(file);
+    const backup = z.file('backup.json');
+    if(!backup) throw new Error('no backup.json');
+    const raw = JSON.parse(await backup.async('string'));
+    const items = Array.isArray(raw) ? raw : (raw.items || []);
+    let restored = 0;
+    for(const x of items){
+      if(!x || !x.id) continue;
+      const date = String(x.date||'');
+      if(!/^\d{4}-\d\d-\d\d$/.test(date)) continue;
+      const amt = +x.amt;
+      if(!(amt > 0)) continue;
+      const item = {
+        id: String(x.id),
+        type: x.type === 'in' ? 'in' : 'out',
+        date,
+        amt,
+        cat: String(x.cat||'').trim() || 'อื่นๆ',
+        desc: String(x.desc||'').trim() || '-',
+        who: String(x.who||'').trim(),
+        note: String(x.note||'').trim(),
+        pics: (Array.isArray(x.pics)?x.pics:[]).filter(p=>typeof p==='string' && p.startsWith('data:image/')),
+        updatedAt: x.updatedAt || new Date().toISOString()
+      };
+      await req(store('readwrite').put(item));
+      restored++;
+    }
+    tx = await req(store('readonly').getAll());
+    render();
+    setMsg(`กู้คืนข้อมูลแล้ว ${restored} รายการ`, 'ok');
+  }catch(err){
+    console.error(err);
+    setMsg('กู้คืนไม่สำเร็จ กรุณาใช้ไฟล์ ZIP ที่ดาวน์โหลดจากหน้านี้', 'err');
+  }finally{
+    e.target.value = '';
+  }
+}
+
+$('zip').addEventListener('click', downloadZip);
+$('restore').addEventListener('change', restoreZip);
+﻿// Local folder auto-save (works with Google Drive for Desktop folder)
+const DIR_DB = 'pettycash_fs';
+const DIR_STORE = 'handles';
+const AUTO_DIR_KEY = 'auto_dir_sync';
+let dirHandle = null;
+
+function dirMsg(text, kind){
+  const el = $('dirMsg');
+  if(!el) return;
+  el.textContent = text || '';
+  el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
+}
+
+function idbOpenSimple(){
+  return new Promise((ok,no)=>{
+    const r = indexedDB.open(DIR_DB, 1);
+    r.onupgradeneeded = ()=>{ if(!r.result.objectStoreNames.contains(DIR_STORE)) r.result.createObjectStore(DIR_STORE); };
+    r.onsuccess = ()=>ok(r.result);
+    r.onerror = ()=>no(r.error);
+  });
+}
+async function idbSetHandle(handle){
+  const dbh = await idbOpenSimple();
+  await new Promise((ok,no)=>{ const t=dbh.transaction(DIR_STORE,'readwrite'); t.objectStore(DIR_STORE).put(handle,'slipDir'); t.oncomplete=ok; t.onerror=()=>no(t.error); });
+  dbh.close();
+}
+async function idbGetHandle(){
+  const dbh = await idbOpenSimple();
+  const v = await new Promise((ok,no)=>{ const t=dbh.transaction(DIR_STORE,'readonly'); const rq=t.objectStore(DIR_STORE).get('slipDir'); rq.onsuccess=()=>ok(rq.result||null); rq.onerror=()=>no(rq.error); });
+  dbh.close();
+  return v;
+}
+async function idbClearHandle(){
+  const dbh = await idbOpenSimple();
+  await new Promise((ok,no)=>{ const t=dbh.transaction(DIR_STORE,'readwrite'); t.objectStore(DIR_STORE).delete('slipDir'); t.oncomplete=ok; t.onerror=()=>no(t.error); });
+  dbh.close();
+}
+async function verifyDirPermission(handle, write){
+  if(!handle) return false;
+  const opts = write ? {mode:'readwrite'} : {};
+  if((await handle.queryPermission(opts)) === 'granted') return true;
+  if((await handle.requestPermission(opts)) === 'granted') return true;
+  return false;
+}
+async function getSubDir(parent, name){ return await parent.getDirectoryHandle(name, {create:true}); }
+function dataUrlToBlobLocal(dataUrl){
+  const [meta, b64] = dataUrl.split(',');
+  const mime = (meta.match(/data:([^;]+)/)||[])[1] || 'image/jpeg';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return {blob:new Blob([bytes], {type:mime}), ext: mime.includes('png') ? 'png' : 'jpg'};
+}
+async function writeFileToDir(dirHandleObj, filename, blob){
+  const fh = await dirHandleObj.getFileHandle(filename, {create:true});
+  const w = await fh.createWritable();
+  await w.write(blob);
+  await w.close();
+}
+function itemSlipNames(x, nIndex){
+  const pics = safePics(x);
+  const mm = clean(monthKey(x.date) || 'ไม่ระบุเดือน');
+  const cat = typeShort(x.type) + '-' + clean(x.cat || 'ไม่ระบุหมวด');
+  return pics.map((p,i)=>{
+    const info = dataUrlToBlobLocal(p);
+    const name = clean(x.date) + '_' + String(nIndex+1).padStart(3,'0') + '_' + (i+1) + '_' + clean(x.desc) + '_' + clean(String(x.id).slice(-6)) + '.' + info.ext;
+    return {mm, cat, name, dataUrl:p};
+  });
+}
+async function syncItemsToFolder(items, opts={}){
+  if(!dirHandle) throw new Error('ยังไม่ได้เลือกโฟลเดอร์ปลายทาง');
+  const okPerm = await verifyDirPermission(dirHandle, true);
+  if(!okPerm) throw new Error('ไม่ได้รับสิทธิ์เขียนโฟลเดอร์');
+  const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+  const indexById = new Map(sorted.map((x,i)=>[x.id,i]));
+  let written = 0, skipped = 0;
+  for(const x of items){
+    const pics = safePics(x);
+    if(!pics.length) continue;
+    const nIndex = indexById.has(x.id) ? indexById.get(x.id) : 0;
+    for(const f of itemSlipNames(x, nIndex)){
+      const monthDir = await getSubDir(dirHandle, f.mm);
+      const catDir = await getSubDir(monthDir, f.cat);
+      let exists = false;
+      try { await catDir.getFileHandle(f.name, {create:false}); exists = true; } catch {}
+      if(exists){ skipped++; continue; }
+      const info = dataUrlToBlobLocal(f.dataUrl);
+      await writeFileToDir(catDir, f.name, info.blob);
+      written++;
+    }
+  }
+  try {
+    const rows = sorted;
+    let csv = '\uFEFFวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป\n';
+    for(const x of rows){ csv += [x.date,typeName(x.type),x.cat,x.desc,x.who,x.note,(+x.amt||0).toFixed(2),safePics(x).length].map(escCsv).join(',') + '\n'; }
+    const mf = await dirHandle.getFileHandle('รายการทั้งหมด.csv', {create:true});
+    const w = await mf.createWritable(); await w.write(new Blob([csv], {type:'text/csv;charset=utf-8'})); await w.close();
+  } catch(e) { console.warn('manifest write failed', e); }
+  if(!opts.quiet) dirMsg('ซิงก์โฟลเดอร์แล้ว: เขียนใหม่ ' + written + ' รูป, มีอยู่แล้ว ' + skipped + ' รูป (โฟลเดอร์: ' + (dirHandle.name || 'ที่เลือก') + ')', 'ok');
+  return {written, skipped};
+}
+async function pickFolder(){
+  if(!window.showDirectoryPicker){
+    dirMsg('เบราว์เซอร์นี้ไม่รองรับการเลือกโฟลเดอร์อัตโนมัติ (แนะนำ Chrome/Edge). ใช้ปุ่มดาวน์โหลด ZIP แทนได้', 'err');
+    return;
+  }
+  try{
+    const handle = await window.showDirectoryPicker({mode:'readwrite'});
+    dirHandle = handle;
+    await idbSetHandle(handle);
+    const okPerm = await verifyDirPermission(dirHandle, true);
+    if(!okPerm) throw new Error('ไม่ได้รับสิทธิ์');
+    dirMsg('เชื่อมโฟลเดอร์แล้ว: ' + handle.name + ' — เปิด "บันทึกอัตโนมัติ" เพื่อให้รูปลงโฟลเดอร์นี้ทุกครั้ง', 'ok');
+    $('autoDir').checked = true;
+    localStorage.setItem(AUTO_DIR_KEY, '1');
+  }catch(err){
+    console.error(err);
+    if(err.name !== 'AbortError') dirMsg('เลือกโฟลเดอร์ไม่สำเร็จ: ' + (err.message||err), 'err');
+  }
+}
+async function syncAllToFolder(){
+  try{
+    if(!dirHandle){
+      const saved = await idbGetHandle();
+      if(saved) dirHandle = saved;
+    }
+    if(!dirHandle){ dirMsg('ยังไม่ได้เลือกโฟลเดอร์ปลายทาง กด "เลือกโฟลเดอร์ปลายทาง" ก่อน', 'err'); return; }
+    dirMsg('กำลังซิงก์สลิปทั้งหมดไปโฟลเดอร์...');
+    await syncItemsToFolder(tx, {quiet:false});
+  }catch(err){
+    console.error(err);
+    dirMsg('ซิงก์ไม่สำเร็จ: ' + (err.message||err) + ' (ถ้าใช้ Google Drive ให้เลือกโฟลเดอร์ใน Google Drive for Desktop)', 'err');
+  }
+}
+async function forgetFolder(){
+  dirHandle = null;
+  await idbClearHandle().catch(()=>{});
+  $('autoDir').checked = false;
+  localStorage.setItem(AUTO_DIR_KEY, '0');
+  dirMsg('ยกเลิกการเชื่อมโฟลเดอร์แล้ว', 'ok');
+}
+async function restoreFolderHandle(){
+  try{
+    $('autoDir').checked = localStorage.getItem(AUTO_DIR_KEY) === '1';
+    if(!window.showDirectoryPicker){
+      dirMsg('เบราว์เซอร์นี้ไม่รองรับการบันทึกลงโฟลเดอร์อัตโนมัติ (ใช้ Chrome/Edge) — ยังใช้ดาวน์โหลด ZIP ได้ปกติ', '');
+      return;
+    }
+    const saved = await idbGetHandle();
+    if(saved){
+      dirHandle = saved;
+      const perm = await saved.queryPermission({mode:'readwrite'});
+      if(perm === 'granted'){
+        dirMsg('พร้อมบันทึกอัตโนมัติไปโฟลเดอร์: ' + saved.name, 'ok');
+      } else {
+        dirMsg('เคยเชื่อมโฟลเดอร์ "' + saved.name + '" ไว้ — กด "ซิงก์สลิปทั้งหมดไปโฟลเดอร์" หรือบันทึกรายการใหม่เพื่ออนุญาตสิทธิ์อีกครั้ง', '');
+      }
+    } else {
+      dirMsg('ยังไม่ได้เชื่อมโฟลเดอร์ปลายทาง แนะนำเลือกโฟลเดอร์ Google Drive (Google Drive for Desktop) เพื่อให้บันทึกอัตโนมัติ', '');
+    }
+  }catch(err){ console.warn(err); }
+}
+
+// Google Drive direct upload (optional, requires OAuth client ID)
+const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const G_TOKEN_KEY = 'gdrive_token';
+const G_CLIENT_KEY = 'gdrive_client_id';
+let gToken = null;
+let gTokenClient = null;
+let gApiReady = false;
+
+function gMsg(text, kind){
+  const el = $('gmsg');
+  el.textContent = text || '';
+  el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
+}
+function getClientId(){ return localStorage.getItem(G_CLIENT_KEY) || ''; }
+function saveClientId(){
+  const v = $('gClientId').value.trim();
+  if(!v){ gMsg('กรุณาใส่ Google OAuth Client ID', 'err'); return; }
+  localStorage.setItem(G_CLIENT_KEY, v);
+  gMsg('บันทึก Client ID แล้ว กด "ส่งสลิปเข้า Google Drive (API)" เพื่อเริ่มเชื่อมต่อ', 'ok');
+  $('gd').hidden = false;
+}
+function clearClientId(){
+  localStorage.removeItem(G_CLIENT_KEY);
+  localStorage.removeItem(G_TOKEN_KEY);
+  gToken = null;
+  $('gClientId').value = '';
+  gMsg('ล้างการตั้งค่า Google Drive แล้ว', 'ok');
+}
+
+function loadScript(src){
+  return new Promise((ok,no)=>{
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.defer = true;
+    s.onload = ok; s.onerror = ()=>no(new Error('load '+src));
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureGApi(){
+  if(gApiReady) return;
+  await Promise.all([
+    loadScript('https://accounts.google.com/gsi/client'),
+    loadScript('https://apis.google.com/js/api.js')
+  ]);
+  await new Promise((ok,no)=> gapi.load('client', {callback: ok, onerror: no}));
+  await gapi.client.init({});
+  await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
+  gApiReady = true;
+}
+
+async function ensureGAuth(){
+  const clientId = getClientId();
+  if(!clientId) throw new Error('NO_CLIENT_ID');
+  await ensureGApi();
+  if(gToken && gToken.expires_at && Date.now() < gToken.expires_at - 60000) return gToken;
+  const saved = localStorage.getItem(G_TOKEN_KEY);
+  if(saved){
+    try{ const t = JSON.parse(saved); if(t.access_token && t.expires_at && Date.now() < t.expires_at - 60000){ gToken = t; return gToken; } }catch{}
+  }
+  gToken = await new Promise((ok,no)=>{
+    try{
+      gTokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: G_SCOPE,
+        callback: (resp)=>{
+          if(resp && resp.access_token){
+            const t = {access_token: resp.access_token, expires_at: Date.now() + ((+resp.expires_in||3600)*1000)};
+            localStorage.setItem(G_TOKEN_KEY, JSON.stringify(t));
+            ok(t);
+          } else no(new Error(resp?.error || 'auth_failed'));
+        }
+      });
+      gTokenClient.requestAccessToken({prompt: ''});
+    }catch(err){ no(err); }
+  });
+  return gToken;
+}
+
+async function gFetch(path, opts={}){
+  const t = await ensureGAuth();
+  const res = await fetch('https://www.googleapis.com' + path, {
+    ...opts,
+    headers: { ...(opts.headers||{}), Authorization: 'Bearer ' + t.access_token }
+  });
+  if(!res.ok){
+    const txt = await res.text().catch(()=> '');
+    const err = new Error('Google API ' + res.status + ' ' + txt.slice(0,200));
+    err.status = res.status;
+    throw err;
+  }
+  const ct = res.headers.get('content-type') || '';
+  return ct.includes('application/json') ? res.json() : res.text();
+}
+
+async function gFindFolder(name, parentId){
+  const q = `name='${name.replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and '${parentId}' in parents and trashed=false`;
+  const data = await gFetch('/drive/v3/files?' + new URLSearchParams({q, fields:'files(id,name)', spaces:'drive', pageSize:'1'}));
+  return data.files && data.files[0] ? data.files[0].id : null;
+}
+async function gCreateFolder(name, parentId){
+  return (await gFetch('/drive/v3/files', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, mimeType:'application/vnd.google-apps.folder', parents:[parentId]})
+  })).id;
+}
+async function gEnsureFolder(name, parentId, cache){
+  const key = parentId + '/' + name;
+  if(cache.has(key)) return cache.get(key);
+  let id = await gFindFolder(name, parentId);
+  if(!id) id = await gCreateFolder(name, parentId);
+  cache.set(key, id);
+  return id;
+}
+async function gFindFile(name, parentId){
+  const q = `name='${name.replace(/'/g,"\\'")}' and '${parentId}' in parents and trashed=false`;
+  const data = await gFetch('/drive/v3/files?' + new URLSearchParams({q, fields:'files(id,name)', spaces:'drive', pageSize:'1'}));
+  return data.files && data.files[0] ? data.files[0].id : null;
+}
+function dataUrlToBlob(dataUrl){
+  const [meta, b64] = dataUrl.split(',');
+  const mime = (meta.match(/data:([^;]+)/)||[])[1] || 'image/jpeg';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], {type:mime});
+}
+async function gUploadImage(name, parentId, dataUrl){
+  const blob = dataUrlToBlob(dataUrl);
+  const meta = {name, parents:[parentId]};
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
+  form.append('file', blob, name);
+  const t = await ensureGAuth();
+  const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
+    method:'POST',
+    headers:{Authorization:'Bearer ' + t.access_token},
+    body: form
+  });
+  if(!res.ok) throw new Error('upload ' + res.status + ' ' + (await res.text().catch(()=>'')));
+  return res.json();
+}
+
+async function uploadToDrive(opts={}){
+  const btn = $('gd');
+  btn.disabled = true;
+  let sent = 0, skip = 0, fail = 0;
+  try{
+    const clientId = getClientId();
+    if(!clientId){
+      gMsg('ยังไม่ได้ตั้งค่า Google Client ID — ใช้ "เลือกโฟลเดอร์ปลายทาง (Google Drive/สลิป)" ด้านบน หรือดาวน์โหลด ZIP แทน (แนะนำ)', 'err');
+      $('gHint').textContent = 'หรือใส่ Google OAuth Client ID ด้านล่างเพื่อส่งตรงจากหน้าเว็บนี้';
+      return;
+    }
+    gMsg('กำลังเชื่อมต่อ Google Drive...');
+    await ensureGAuth();
+    gMsg('กำลังเตรียมโฟลเดอร์ "สลิป" ใน Google Drive...');
+    const cache = new Map();
+    const rootId = await gEnsureFolder('สลิป', 'root', cache);
+
+    const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    for(let n=0; n<items.length; n++){
+      const x = items[n];
+      if(opts.onlyIds && !opts.onlyIds.has(x.id)) continue;
+      const pics = safePics(x);
+      if(!pics.length) continue;
+      const monthFolder = await gEnsureFolder(clean(monthKey(x.date) || 'ไม่ระบุเดือน'), rootId, cache);
+      const catFolder = await gEnsureFolder(`${typeShort(x.type)}-${clean(x.cat||'ไม่ระบุหมวด')}`, monthFolder, cache);
+      for(let i=0; i<pics.length; i++){
+        const ext = pics[i].startsWith('data:image/png') ? 'png' : 'jpg';
+        const name = `${clean(x.date)}_${String(n+1).padStart(3,'0')}_${i+1}_${clean(x.desc)}_${clean(String(x.id).slice(-6))}.${ext}`;
+        gMsg(`กำลังส่ง ${sent+skip+fail+1} รูป... (ใหม่ ${sent} / มีแล้ว ${skip} / ผิดพลาด ${fail})`);
+        try{
+          const exists = await gFindFile(name, catFolder);
+          if(exists){ skip++; continue; }
+          await gUploadImage(name, catFolder, pics[i]);
+          sent++;
+        }catch(err){
+          console.error(err);
+          fail++;
+        }
+      }
+    }
+    gMsg(`เสร็จแล้ว: ส่งใหม่ ${sent} รูป, มีอยู่แล้ว ${skip} รูป, ผิดพลาด ${fail} รูป. โฟลเดอร์ปลายทาง: สลิป/เดือน/ประเภท-หมวดหมู่`, fail ? 'err' : 'ok');
+  }catch(err){
+    console.error(err);
+    if(err.message === 'NO_CLIENT_ID'){
+      gMsg('ยังไม่ได้ตั้งค่า Google Client ID — แนะนำให้ใช้ปุ่มดาวน์โหลด ZIP แล้วนำโฟลเดอร์สลิปไปวางใน Google Drive', 'err');
+    } else {
+      gMsg('ส่งไป Google Drive ไม่สำเร็จ: ' + (err.message||err) + ' — สามารถใช้ปุ่มดาวน์โหลด ZIP แทนได้', 'err');
+    }
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+$('saveG').addEventListener('click', saveClientId);
+$('clearG').addEventListener('click', clearClientId);
+$('gd').addEventListener('click', uploadToDrive);
+
+function initGoogleUI(){
+  const cid = getClientId();
+  $('gClientId').value = cid;
+  // Show Drive button always (it explains fallback) but keep it secondary.
+  $('gd').hidden = false;
+  if(!cid){
+    $('gHint').textContent = 'ยังไม่มี Client ID: ถ้าต้องการอัตโนมัติแบบง่ายที่สุด ให้ใช้ "เลือกโฟลเดอร์ปลายทาง" ด้านบนและเลือกโฟลเดอร์ Google Drive บนเครื่อง';
+  } else {
+    $('gHint').textContent = 'มี Client ID แล้ว กด "ส่งสลิปเข้า Google Drive (API)" เพื่อเชื่อมต่อบัญชีและอัปโหลดรูป';
+  }
+}
+// Init
+(async () => {
+  $('month').value = today.slice(0,7);
+  $('date').value = today;
+  resetForm();
+  initGoogleUI();
+  restoreFolderHandle().catch(()=>{});
+  try{
+    const r = indexedDB.open('pettycash', 1);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if(!db.objectStoreNames.contains('tx')) db.createObjectStore('tx', {keyPath:'id'});
+    };
+    db = await req(r);
+    tx = await req(store('readonly').getAll());
+    tx = (Array.isArray(tx)?tx:[]).filter(x=>x && x.id).map(x=>({
+      id: String(x.id),
+      type: x.type === 'in' ? 'in' : 'out',
+      date: String(x.date||''),
+      amt: +x.amt || 0,
+      cat: String(x.cat||''),
+      desc: String(x.desc||''),
+      who: String(x.who||''),
+      note: String(x.note||''),
+      pics: Array.isArray(x.pics) ? x.pics.filter(p=>typeof p==='string' && p.startsWith('data:image/')) : []
+    }));
+  }catch(err){
+    console.error(err);
+    setMsg('เบราว์เซอร์นี้ไม่สามารถเก็บข้อมูลได้ (IndexedDB ใช้งานไม่ได้)', 'err');
+    $('save').disabled = true;
+  }
+  render();
+})();
+</script>
+</body>
+</html>
+
+
