@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="th">
 <head>
 <meta charset="utf-8">
@@ -500,13 +500,13 @@ async function saveTx(e){
     const savedItem = x;
     resetForm();
     render();
-    setMsg(newPics.length ? บันทึกแล้ว (เพิ่มรูป  รูป) : 'บันทึกแล้ว', 'ok');
+    setMsg(newPics.length ? `บันทึกแล้ว (เพิ่มรูป ${newPics.length} รูป)` : 'บันทึกแล้ว', 'ok');
     // auto sync to local/Google Drive folder (File System Access API)
-    if(typeof dirHandle !== 'undefined' && autoDir?.checked && dirHandle){
+    if(typeof dirHandle !== 'undefined' && $('autoDir')?.checked && dirHandle){
       syncItemsToFolder([savedItem], {quiet:false}).catch(err=>{ console.error(err); dirMsg('บันทึกข้อมูลแล้ว แต่ซิงก์โฟลเดอร์ไม่สำเร็จ: '+(err.message||err), 'err'); });
     }
     // optional auto upload via Google Drive API
-    if(autoG?.checked && getClientId()){
+    if($('autoG')?.checked && getClientId()){
       uploadToDrive({quiet:false, onlyIds:new Set([savedItem.id])}).catch(err=>console.error(err));
     }
   }catch(err){
@@ -700,7 +700,7 @@ async function restoreZip(e){
 
 $('zip').addEventListener('click', downloadZip);
 $('restore').addEventListener('change', restoreZip);
-﻿// Local folder auto-save (works with Google Drive for Desktop folder)
+// Local folder auto-save (works with Google Drive for Desktop folder)
 const DIR_DB = 'pettycash_fs';
 const DIR_STORE = 'handles';
 const AUTO_DIR_KEY = 'auto_dir_sync';
@@ -769,10 +769,17 @@ function itemSlipNames(x, nIndex){
     return {mm, cat, name, dataUrl:p};
   });
 }
+async function getSlipRootDir(){
+  // Always keep slips under a folder named "สลิป", even if user selected Drive root.
+  const name = (dirHandle.name || '').trim();
+  if(name === 'สลิป') return dirHandle;
+  return await getSubDir(dirHandle, 'สลิป');
+}
 async function syncItemsToFolder(items, opts={}){
   if(!dirHandle) throw new Error('ยังไม่ได้เลือกโฟลเดอร์ปลายทาง');
   const okPerm = await verifyDirPermission(dirHandle, true);
   if(!okPerm) throw new Error('ไม่ได้รับสิทธิ์เขียนโฟลเดอร์');
+  const root = await getSlipRootDir();
   const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
   const indexById = new Map(sorted.map((x,i)=>[x.id,i]));
   let written = 0, skipped = 0;
@@ -781,7 +788,7 @@ async function syncItemsToFolder(items, opts={}){
     if(!pics.length) continue;
     const nIndex = indexById.has(x.id) ? indexById.get(x.id) : 0;
     for(const f of itemSlipNames(x, nIndex)){
-      const monthDir = await getSubDir(dirHandle, f.mm);
+      const monthDir = await getSubDir(root, f.mm);
       const catDir = await getSubDir(monthDir, f.cat);
       let exists = false;
       try { await catDir.getFileHandle(f.name, {create:false}); exists = true; } catch {}
@@ -795,12 +802,13 @@ async function syncItemsToFolder(items, opts={}){
     const rows = sorted;
     let csv = '\uFEFFวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป\n';
     for(const x of rows){ csv += [x.date,typeName(x.type),x.cat,x.desc,x.who,x.note,(+x.amt||0).toFixed(2),safePics(x).length].map(escCsv).join(',') + '\n'; }
-    const mf = await dirHandle.getFileHandle('รายการทั้งหมด.csv', {create:true});
+    const mf = await root.getFileHandle('รายการทั้งหมด.csv', {create:true});
     const w = await mf.createWritable(); await w.write(new Blob([csv], {type:'text/csv;charset=utf-8'})); await w.close();
   } catch(e) { console.warn('manifest write failed', e); }
-  if(!opts.quiet) dirMsg('ซิงก์โฟลเดอร์แล้ว: เขียนใหม่ ' + written + ' รูป, มีอยู่แล้ว ' + skipped + ' รูป (โฟลเดอร์: ' + (dirHandle.name || 'ที่เลือก') + ')', 'ok');
+  if(!opts.quiet) dirMsg('ซิงก์โฟลเดอร์แล้ว: เขียนใหม่ ' + written + ' รูป, มีอยู่แล้ว ' + skipped + ' รูป (ปลายทาง: ' + (dirHandle.name || 'ที่เลือก') + '/สลิป)', 'ok');
   return {written, skipped};
 }
+
 async function pickFolder(){
   if(!window.showDirectoryPicker){
     dirMsg('เบราว์เซอร์นี้ไม่รองรับการเลือกโฟลเดอร์อัตโนมัติ (แนะนำ Chrome/Edge). ใช้ปุ่มดาวน์โหลด ZIP แทนได้', 'err');
@@ -1061,13 +1069,17 @@ async function uploadToDrive(opts={}){
 
 $('saveG').addEventListener('click', saveClientId);
 $('clearG').addEventListener('click', clearClientId);
-$('gd').addEventListener('click', uploadToDrive);
+$('gd').addEventListener('click', ()=>uploadToDrive());
+$('pickDir').addEventListener('click', pickFolder);
+$('syncDir').addEventListener('click', syncAllToFolder);
+$('forgetDir').addEventListener('click', forgetFolder);
+$('autoDir').addEventListener('change', ()=>{ localStorage.setItem(AUTO_DIR_KEY, $('autoDir').checked ? '1':'0'); dirMsg($('autoDir').checked ? 'เปิดบันทึกอัตโนมัติแล้ว (จะซิงก์เมื่อกดบันทึกรายการ)' : 'ปิดบันทึกอัตโนมัติแล้ว', 'ok'); });
 
 function initGoogleUI(){
   const cid = getClientId();
   $('gClientId').value = cid;
-  // Show Drive button always (it explains fallback) but keep it secondary.
-  $('gd').hidden = false;
+  $('autoG').checked = localStorage.getItem('auto_g_api') === '1';
+  $('autoG').addEventListener('change', ()=> localStorage.setItem('auto_g_api', $('autoG').checked ? '1':'0'));
   if(!cid){
     $('gHint').textContent = 'ยังไม่มี Client ID: ถ้าต้องการอัตโนมัติแบบง่ายที่สุด ให้ใช้ "เลือกโฟลเดอร์ปลายทาง" ด้านบนและเลือกโฟลเดอร์ Google Drive บนเครื่อง';
   } else {
