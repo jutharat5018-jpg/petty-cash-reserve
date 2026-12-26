@@ -210,6 +210,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
   section,.card{padding:14px}
   form.card{padding:16px}
   .brand .sub{display:none}
+  .topbar .chip{display:none}
   .hero{padding:18px}
   .stat .val{font-size:1.15rem}
 }
@@ -656,8 +657,10 @@ async function saveTx(e){
       syncItemsToFolder([savedItem], {quiet:false}).catch(err=>{ console.error(err); dirMsg('บันทึกข้อมูลแล้ว แต่ซิงก์โฟลเดอร์ไม่สำเร็จ: '+(err.message||err), 'err'); });
     }
     // optional auto upload via Google Drive API
-    if($('autoG')?.checked && getClientId()){
+    if($('autoG')?.checked && getClientId() && hasGToken()){
       uploadToDrive({quiet:false, onlyIds:new Set([savedItem.id])}).catch(err=>console.error(err));
+    } else if($('autoG')?.checked && getClientId()){
+      gMsg('บันทึกแล้ว แต่ยังไม่ได้เชื่อมต่อ Google Drive — กด "เชื่อมต่อ Google Drive (อัตโนมัติ)" ครั้งเดียวเพื่อเปิดการซิงก์อัตโนมัติ', 'err');
     }
   }catch(err){
     console.error(err);
@@ -840,6 +843,12 @@ async function restoreZip(e){
     tx = await req(store('readonly').getAll());
     render();
     setMsg(`กู้คืนข้อมูลแล้ว ${restored} รายการ`, 'ok');
+    if(typeof dirHandle !== 'undefined' && dirHandle && $('autoDir')?.checked){
+      syncItemsToFolder(tx, {quiet:false}).catch(err=>console.error(err));
+    }
+    if($('autoG')?.checked && getClientId() && hasGToken()){
+      uploadToDrive({quiet:true}).catch(err=>console.error(err));
+    }
   }catch(err){
     console.error(err);
     setMsg('กู้คืนไม่สำเร็จ กรุณาใช้ไฟล์ ZIP ที่ดาวน์โหลดจากหน้านี้', 'err');
@@ -1035,6 +1044,9 @@ function gMsg(text, kind){
   el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
 }
 function getClientId(){ return localStorage.getItem(G_CLIENT_KEY) || ''; }
+function hasGToken(){
+  try{ const t = JSON.parse(localStorage.getItem(G_TOKEN_KEY)||'null'); return !!(t && t.access_token && t.expires_at && Date.now() < t.expires_at - 60000); }catch{ return false; }
+}
 function currentOrigin(){ return location.origin && location.origin !== 'null' ? location.origin : '(เปิดผ่าน http://localhost แทน file://)'; }
 function setupHint(){
   return 'Origin ที่ต้องใส่ใน Authorized JavaScript origins: ' + currentOrigin();
