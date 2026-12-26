@@ -161,9 +161,6 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
     <div class="table-wrap" id="monthly"></div>
   </section>
 
-  <h2>โฟลเดอร์สลิป (จัดตามเดือน / ประเภท-หมวดหมู่)</h2>
-  <section id="folders"></section>
-
   <h2>บันทึกลงโฟลเดอร์ "สลิป" อัตโนมัติ (แนะนำสำหรับ Google Drive)</h2>
   <section>
     <div class="note">
@@ -395,37 +392,6 @@ function render(){
       <thead><tr><th>เดือน</th><th class="num">ยกมา</th><th class="num">เงินฝาก</th><th class="num">เบิกออก</th><th class="num">คงเหลือ</th><th class="num">รายการ</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
-  }
-
-  // Folders
-  const withPics = tx.filter(x => safePics(x).length).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  if(!withPics.length){
-    $('folders').innerHTML = `<div class="empty">ยังไม่มีรูปสลิป เมื่อแนบรูป ระบบจะจัดเข้าโฟลเดอร์ตามเดือนและหมวดหมู่ให้เอง</div>`;
-  } else {
-    const byMonth = [...group(withPics, x=>monthKey(x.date))].sort((a,b)=>b[0].localeCompare(a[0]));
-    $('folders').innerHTML = byMonth.map(([mm, items]) => {
-      const byCat = [...group(items, x => `${typeShort(x.type)} - ${x.cat || 'ไม่ระบุหมวด'}`)].sort((a,b)=>a[0].localeCompare(b[0],'th'));
-      const picCount = items.reduce((s,x)=>s+safePics(x).length,0);
-      return `<details>
-        <summary>📁 สลิป / ${E(thM(mm))} <span class="small" style="font-weight:400">(${items.length} รายการ, ${picCount} รูป)</span></summary>
-        <div class="content">
-          ${byCat.map(([cat, arr]) => `
-            <details>
-              <summary>📁 ${E(cat)} <span class="small" style="font-weight:400">(${arr.length} รายการ)</span></summary>
-              <div class="content">
-                ${arr.map(x => {
-                  const pics = safePics(x);
-                  return `<div style="padding:8px 0;border-top:1px solid var(--line)">
-                    <div class="small"><b>${E(thD(x.date))}</b> · ${E(x.desc||'-')} · <span class="${x.type==='in'?'in':'out'}">${money(x.amt)} บาท</span>${x.note?' · '+E(x.note):''}</div>
-                    <div class="thumbs">${pics.map((p,i)=>`<img class="thumb" src="${E(p)}" data-view="${E(x.id)}" data-pic="${i}" alt="สลิป">`).join('')}</div>
-                    <div class="small muted">ชื่อไฟล์เมื่อส่งออก: ${E(clean(x.date))}_${E(clean(x.desc))}_${E(String(x.id).slice(-6))}_*.jpg</div>
-                  </div>`;
-                }).join('')}
-              </div>
-            </details>`).join('')}
-        </div>
-      </details>`;
-    }).join('');
   }
 
   // Datalist
