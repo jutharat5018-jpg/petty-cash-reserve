@@ -200,24 +200,32 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
       </label>
     </div>
     <div class="small" id="gmsg" style="margin-top:8px" role="status" aria-live="polite"></div>
-    <details style="margin-top:12px">
-      <summary>ตั้งค่าส่งเข้า Google Drive ผ่าน API (ขั้นสูง/ตัวเลือก)</summary>
+    <details style="margin-top:12px" open>
+      <summary>ตั้งค่า "บันทึกรูปสลิปลง Google Drive อัตโนมัติ" (API)</summary>
       <div class="content">
         <p class="small" style="margin-bottom:8px">
-          วิธีนี้ส่งขึ้น Google Drive โดยตรงผ่าน Google API ต้องมี OAuth Client ID และเปิดหน้าเว็บผ่าน http://localhost (ไฟล์แบบ file:// มักใช้ไม่ได้).
-          ถ้าต้องการแบบง่ายและอัตโนมัติ แนะนำใช้ "เลือกโฟลเดอร์ปลายทาง" ด้านบน แล้วเลือกโฟลเดอร์ Google Drive ในเครื่องแทน.
+          ต้องมี <b>Google OAuth Client ID</b> ของคุณเอง (ฟรี) 1 ครั้ง แล้วกด "เชื่อมต่อ Google Drive" เพื่ออนุญาตสิทธิ์ 
+          หลังจากนั้นทุกครั้งที่กดบันทึกรายการ รูปสลิปจะอัปโหลดขึ้น Google Drive อัตโนมัติที่โฟลเดอร์ <b>สลิป/เดือน/ประเภท-หมวดหมู่/</b>
         </p>
+        <ol class="small" style="margin:0 0 10px 18px;padding:0">
+          <li>เข้า <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → APIs &amp; Services → Credentials</a> → สร้างโปรเจกต์ (ถ้ายังไม่มี)</li>
+          <li>เปิด <b>Google Drive API</b> ใน <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Library</a></li>
+          <li><b>+ CREATE CREDENTIALS → OAuth client ID</b> → Application type: <b>Web application</b></li>
+          <li>ใน <b>Authorized JavaScript origins</b> ใส่ <code id="gOrigin"></code></li>
+          <li>คัดลอก <b>Client ID</b> (ลงท้าย <code>.apps.googleusercontent.com</code>) มาใส่ช่องด้านล่างแล้วกด บันทึก → เชื่อมต่อ</li>
+        </ol>
         <div class="grid g2">
           <label>Google OAuth Client ID
             <input id="gClientId" placeholder="xxxxxxxxxxxx.apps.googleusercontent.com">
           </label>
           <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap">
-            <button type="button" id="saveG">บันทึกการตั้งค่า</button>
+            <button type="button" id="saveG">บันทึก Client ID</button>
+            <button type="button" id="connectG" class="primary">เชื่อมต่อ Google Drive (อัตโนมัติ)</button>
             <button type="button" id="clearG" class="ghost">ล้างการตั้งค่า</button>
           </div>
         </div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink);font-size:.92rem">
-          <input type="checkbox" id="autoG" style="width:18px;height:18px"> ส่งสลิปขึ้น Google Drive API อัตโนมัติหลังบันทึก (เมื่อเชื่อมต่อแล้ว)
+          <input type="checkbox" id="autoG" style="width:18px;height:18px"> อัปโหลดสลิปขึ้น Google Drive อัตโนมัติทันทีหลังกดบันทึกรายการ
         </label>
         <p class="small warn" id="gHint" style="margin-top:8px"></p>
       </div>
@@ -871,44 +879,48 @@ async function restoreFolderHandle(){
   }catch(err){ console.warn(err); }
 }
 
-// Google Drive direct upload (optional, requires OAuth client ID)
+// Google Drive direct auto-upload (OAuth 2.0)
 const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const G_TOKEN_KEY = 'gdrive_token';
 const G_CLIENT_KEY = 'gdrive_client_id';
-let gToken = null;
-let gTokenClient = null;
-let gApiReady = false;
+const AUTO_G_KEY = 'auto_g_api';
+let gToken = null, gTokenClient = null, gApiReady = false, gUploading = false;
 
 function gMsg(text, kind){
   const el = $('gmsg');
+  if(!el) return;
   el.textContent = text || '';
   el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
 }
 function getClientId(){ return localStorage.getItem(G_CLIENT_KEY) || ''; }
+function currentOrigin(){ return location.origin && location.origin !== 'null' ? location.origin : '(เปิดผ่าน http://localhost แทน file://)'; }
+function setupHint(){
+  return 'Origin ที่ต้องใส่ใน Authorized JavaScript origins: ' + currentOrigin();
+}
 function saveClientId(){
   const v = $('gClientId').value.trim();
   if(!v){ gMsg('กรุณาใส่ Google OAuth Client ID', 'err'); return; }
   localStorage.setItem(G_CLIENT_KEY, v);
-  gMsg('บันทึก Client ID แล้ว กด "ส่งสลิปเข้า Google Drive (API)" เพื่อเริ่มเชื่อมต่อ', 'ok');
-  $('gd').hidden = false;
+  $('gHint').textContent = setupHint();
+  gMsg('บันทึก Client ID แล้ว — กด "เชื่อมต่อ Google Drive (อัตโนมัติ)" เพื่ออนุญาตสิทธิ์', 'ok');
 }
 function clearClientId(){
   localStorage.removeItem(G_CLIENT_KEY);
   localStorage.removeItem(G_TOKEN_KEY);
-  gToken = null;
+  localStorage.removeItem(AUTO_G_KEY);
+  gToken = null; gTokenClient = null;
   $('gClientId').value = '';
+  $('autoG').checked = false;
   gMsg('ล้างการตั้งค่า Google Drive แล้ว', 'ok');
 }
-
 function loadScript(src){
   return new Promise((ok,no)=>{
     const s = document.createElement('script');
     s.src = src; s.async = true; s.defer = true;
-    s.onload = ok; s.onerror = ()=>no(new Error('load '+src));
+    s.onload = ok; s.onerror = ()=>no(new Error('โหลดสคริปต์ไม่สำเร็จ: '+src));
     document.head.appendChild(s);
   });
 }
-
 async function ensureGApi(){
   if(gApiReady) return;
   await Promise.all([
@@ -920,35 +932,58 @@ async function ensureGApi(){
   await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
   gApiReady = true;
 }
-
-async function ensureGAuth(){
+async function ensureGAuth(forceConsent=false){
   const clientId = getClientId();
   if(!clientId) throw new Error('NO_CLIENT_ID');
   await ensureGApi();
-  if(gToken && gToken.expires_at && Date.now() < gToken.expires_at - 60000) return gToken;
-  const saved = localStorage.getItem(G_TOKEN_KEY);
-  if(saved){
-    try{ const t = JSON.parse(saved); if(t.access_token && t.expires_at && Date.now() < t.expires_at - 60000){ gToken = t; return gToken; } }catch{}
+  if(!forceConsent){
+    if(gToken && gToken.expires_at && Date.now() < gToken.expires_at - 60000) return gToken;
+    const saved = localStorage.getItem(G_TOKEN_KEY);
+    if(saved){
+      try{ const t = JSON.parse(saved); if(t.access_token && t.expires_at && Date.now() < t.expires_at - 60000){ gToken = t; return gToken; } }catch{}
+    }
   }
-  gToken = await new Promise((ok,no)=>{
+  return new Promise((ok,no)=>{
     try{
-      gTokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: G_SCOPE,
-        callback: (resp)=>{
-          if(resp && resp.access_token){
-            const t = {access_token: resp.access_token, expires_at: Date.now() + ((+resp.expires_in||3600)*1000)};
-            localStorage.setItem(G_TOKEN_KEY, JSON.stringify(t));
-            ok(t);
-          } else no(new Error(resp?.error || 'auth_failed'));
-        }
-      });
-      gTokenClient.requestAccessToken({prompt: ''});
+      if(!gTokenClient || gTokenClient.client_id !== clientId){
+        gTokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: G_SCOPE,
+          callback: (resp)=>{
+            if(resp && resp.access_token){
+              const t = {access_token: resp.access_token, expires_at: Date.now() + ((+resp.expires_in||3600)*1000)};
+              localStorage.setItem(G_TOKEN_KEY, JSON.stringify(t));
+              gToken = t;
+              ok(t);
+            } else {
+              no(new Error(resp?.error_description || resp?.error || 'ไม่ได้รับสิทธิ์จาก Google'));
+            }
+          },
+          error_callback: (err)=> no(new Error(err?.type || 'popup_failed'))
+        });
+      }
+      gTokenClient.requestAccessToken({prompt: forceConsent ? 'consent' : ''});
     }catch(err){ no(err); }
   });
-  return gToken;
 }
-
+async function connectDrive(){
+  if(!getClientId()){
+    gMsg('ใส่ Google OAuth Client ID ก่อน แล้วกดบันทึก', 'err');
+    $('gHint').textContent = setupHint();
+    return;
+  }
+  try{
+    gMsg('กำลังเปิดหน้าต่างยืนยันสิทธิ์ Google...');
+    await ensureGAuth(true);
+    $('autoG').checked = true;
+    localStorage.setItem(AUTO_G_KEY, '1');
+    gMsg('เชื่อมต่อ Google Drive สำเร็จ! กำลังซิงก์สลิปที่มีอยู่...', 'ok');
+    await uploadToDrive({quiet:false});
+  }catch(err){
+    console.error(err);
+    gMsg('เชื่อมต่อไม่สำเร็จ: ' + (err.message||err) + ' — ' + setupHint(), 'err');
+  }
+}
 async function gFetch(path, opts={}){
   const t = await ensureGAuth();
   const res = await fetch('https://www.googleapis.com' + path, {
@@ -964,9 +999,9 @@ async function gFetch(path, opts={}){
   const ct = res.headers.get('content-type') || '';
   return ct.includes('application/json') ? res.json() : res.text();
 }
-
+const gQ = s => String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 async function gFindFolder(name, parentId){
-  const q = `name='${name.replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and '${parentId}' in parents and trashed=false`;
+  const q = "name='" + gQ(name) + "' and mimeType='application/vnd.google-apps.folder' and '" + parentId + "' in parents and trashed=false";
   const data = await gFetch('/drive/v3/files?' + new URLSearchParams({q, fields:'files(id,name)', spaces:'drive', pageSize:'1'}));
   return data.files && data.files[0] ? data.files[0].id : null;
 }
@@ -986,7 +1021,7 @@ async function gEnsureFolder(name, parentId, cache){
   return id;
 }
 async function gFindFile(name, parentId){
-  const q = `name='${name.replace(/'/g,"\\'")}' and '${parentId}' in parents and trashed=false`;
+  const q = "name='" + gQ(name) + "' and '" + parentId + "' in parents and trashed=false";
   const data = await gFetch('/drive/v3/files?' + new URLSearchParams({q, fields:'files(id,name)', spaces:'drive', pageSize:'1'}));
   return data.files && data.files[0] ? data.files[0].id : null;
 }
@@ -998,8 +1033,7 @@ function dataUrlToBlob(dataUrl){
   for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], {type:mime});
 }
-async function gUploadImage(name, parentId, dataUrl){
-  const blob = dataUrlToBlob(dataUrl);
+async function gUploadBlob(name, parentId, blob){
   const meta = {name, parents:[parentId]};
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
@@ -1013,78 +1047,87 @@ async function gUploadImage(name, parentId, dataUrl){
   if(!res.ok) throw new Error('upload ' + res.status + ' ' + (await res.text().catch(()=>'')));
   return res.json();
 }
-
 async function uploadToDrive(opts={}){
+  if(gUploading){ if(!opts.quiet) gMsg('กำลังอัปโหลดอยู่แล้ว รอสักครู่...'); return; }
   const btn = $('gd');
+  gUploading = true;
   btn.disabled = true;
   let sent = 0, skip = 0, fail = 0;
+  const say = t => { if(!opts.quiet) gMsg(t); };
   try{
-    const clientId = getClientId();
-    if(!clientId){
-      gMsg('ยังไม่ได้ตั้งค่า Google Client ID — ใช้ "เลือกโฟลเดอร์ปลายทาง (Google Drive/สลิป)" ด้านบน หรือดาวน์โหลด ZIP แทน (แนะนำ)', 'err');
-      $('gHint').textContent = 'หรือใส่ Google OAuth Client ID ด้านล่างเพื่อส่งตรงจากหน้าเว็บนี้';
-      return;
-    }
-    gMsg('กำลังเชื่อมต่อ Google Drive...');
+    if(!getClientId()) throw new Error('NO_CLIENT_ID');
+    say('กำลังเชื่อมต่อ Google Drive...');
     await ensureGAuth();
-    gMsg('กำลังเตรียมโฟลเดอร์ "สลิป" ใน Google Drive...');
+    say('กำลังเตรียมโฟลเดอร์ "สลิป" ใน Google Drive...');
     const cache = new Map();
     const rootId = await gEnsureFolder('สลิป', 'root', cache);
 
-    const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
     for(let n=0; n<items.length; n++){
       const x = items[n];
       if(opts.onlyIds && !opts.onlyIds.has(x.id)) continue;
       const pics = safePics(x);
       if(!pics.length) continue;
       const monthFolder = await gEnsureFolder(clean(monthKey(x.date) || 'ไม่ระบุเดือน'), rootId, cache);
-      const catFolder = await gEnsureFolder(`${typeShort(x.type)}-${clean(x.cat||'ไม่ระบุหมวด')}`, monthFolder, cache);
+      const catFolder = await gEnsureFolder(typeShort(x.type) + '-' + clean(x.cat||'ไม่ระบุหมวด'), monthFolder, cache);
       for(let i=0; i<pics.length; i++){
         const ext = pics[i].startsWith('data:image/png') ? 'png' : 'jpg';
-        const name = `${clean(x.date)}_${String(n+1).padStart(3,'0')}_${i+1}_${clean(x.desc)}_${clean(String(x.id).slice(-6))}.${ext}`;
-        gMsg(`กำลังส่ง ${sent+skip+fail+1} รูป... (ใหม่ ${sent} / มีแล้ว ${skip} / ผิดพลาด ${fail})`);
+        const name = clean(x.date) + '_' + String(n+1).padStart(3,'0') + '_' + (i+1) + '_' + clean(x.desc) + '_' + clean(String(x.id).slice(-6)) + '.' + ext;
+        say('กำลังส่ง ' + (sent+skip+fail+1) + ' รูป... (ใหม่ ' + sent + ' / มีแล้ว ' + skip + ' / ผิดพลาด ' + fail + ')');
         try{
-          const exists = await gFindFile(name, catFolder);
-          if(exists){ skip++; continue; }
-          await gUploadImage(name, catFolder, pics[i]);
+          if(await gFindFile(name, catFolder)){ skip++; continue; }
+          await gUploadBlob(name, catFolder, dataUrlToBlob(pics[i]));
           sent++;
-        }catch(err){
-          console.error(err);
-          fail++;
-        }
+        }catch(err){ console.error(err); fail++; }
       }
     }
-    gMsg(`เสร็จแล้ว: ส่งใหม่ ${sent} รูป, มีอยู่แล้ว ${skip} รูป, ผิดพลาด ${fail} รูป. โฟลเดอร์ปลายทาง: สลิป/เดือน/ประเภท-หมวดหมู่`, fail ? 'err' : 'ok');
+    // Backup data file into the same "สลิป" folder
+    try{
+      const backupName = 'backup.json';
+      const backupBlob = new Blob([JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})], {type:'application/json'});
+      const existing = await gFindFile(backupName, rootId);
+      if(existing){
+        await gFetch('/drive/v3/files/' + existing.id + '?uploadType=media', {
+          method:'PATCH',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})
+        });
+      } else {
+        await gUploadBlob(backupName, rootId, backupBlob);
+      }
+    }catch(err){ console.warn('backup.json upload failed', err); }
+
+    const msg = 'ส่งสลิปเข้า Google Drive เสร็จ: ใหม่ ' + sent + ' รูป, มีแล้ว ' + skip + ' รูป, ผิดพลาด ' + fail + ' รูป (โฟลเดอร์ สลิป/เดือน/ประเภท-หมวดหมู่)';
+    gMsg(msg, fail ? 'err' : 'ok');
   }catch(err){
     console.error(err);
     if(err.message === 'NO_CLIENT_ID'){
-      gMsg('ยังไม่ได้ตั้งค่า Google Client ID — แนะนำให้ใช้ปุ่มดาวน์โหลด ZIP แล้วนำโฟลเดอร์สลิปไปวางใน Google Drive', 'err');
+      gMsg('ยังไม่ได้ตั้งค่า Google Client ID — ' + setupHint(), 'err');
     } else {
-      gMsg('ส่งไป Google Drive ไม่สำเร็จ: ' + (err.message||err) + ' — สามารถใช้ปุ่มดาวน์โหลด ZIP แทนได้', 'err');
+      gMsg('ส่งเข้า Google Drive ไม่สำเร็จ: ' + (err.message||err), 'err');
     }
   }finally{
+    gUploading = false;
     btn.disabled = false;
   }
 }
 
 $('saveG').addEventListener('click', saveClientId);
+$('connectG').addEventListener('click', connectDrive);
 $('clearG').addEventListener('click', clearClientId);
 $('gd').addEventListener('click', ()=>uploadToDrive());
 $('pickDir').addEventListener('click', pickFolder);
 $('syncDir').addEventListener('click', syncAllToFolder);
 $('forgetDir').addEventListener('click', forgetFolder);
 $('autoDir').addEventListener('change', ()=>{ localStorage.setItem(AUTO_DIR_KEY, $('autoDir').checked ? '1':'0'); dirMsg($('autoDir').checked ? 'เปิดบันทึกอัตโนมัติแล้ว (จะซิงก์เมื่อกดบันทึกรายการ)' : 'ปิดบันทึกอัตโนมัติแล้ว', 'ok'); });
+$('autoG').addEventListener('change', ()=> localStorage.setItem(AUTO_G_KEY, $('autoG').checked ? '1':'0'));
 
 function initGoogleUI(){
   const cid = getClientId();
   $('gClientId').value = cid;
-  $('autoG').checked = localStorage.getItem('auto_g_api') === '1';
-  $('autoG').addEventListener('change', ()=> localStorage.setItem('auto_g_api', $('autoG').checked ? '1':'0'));
-  if(!cid){
-    $('gHint').textContent = 'ยังไม่มี Client ID: ถ้าต้องการอัตโนมัติแบบง่ายที่สุด ให้ใช้ "เลือกโฟลเดอร์ปลายทาง" ด้านบนและเลือกโฟลเดอร์ Google Drive บนเครื่อง';
-  } else {
-    $('gHint').textContent = 'มี Client ID แล้ว กด "ส่งสลิปเข้า Google Drive (API)" เพื่อเชื่อมต่อบัญชีและอัปโหลดรูป';
-  }
+  $('gOrigin').textContent = currentOrigin();
+  $('autoG').checked = localStorage.getItem(AUTO_G_KEY) === '1';
+  $('gHint').textContent = setupHint();
 }
 // Init
 (async () => {
