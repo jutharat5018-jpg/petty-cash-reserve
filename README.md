@@ -27,5 +27,5 @@ git branch -M main
 git push -u origin main
 ```
 
-3. ในหน้า GitHub → **Settings → Pages** → ตั้ง Build and deployment เป็น **GitHub Actions** (workflow `pages.yml` จะทำงานอัตโนมัติ)
+3. ในหน้า GitHub → **Settings → Pages** → ตั้ง Build and deployment เป็น **Deploy from a branch** → เลือก `main` / `/ (root)`
 4. รอ ~1 นาที แล้วจะได้ลิงก์ `https://<USER>.github.io/<REPO>/`
