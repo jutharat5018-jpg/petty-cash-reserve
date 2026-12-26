@@ -1255,7 +1255,7 @@ async function uploadToDrive(opts={}){
       const backupBlob = new Blob([JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})], {type:'application/json'});
       const existing = await gFindFile(backupName, rootId);
       if(existing){
-        await gFetch('/drive/v3/files/' + existing.id + '?uploadType=media', {
+        await gFetch('/drive/v3/files/' + existing + '?uploadType=media', {
           method:'PATCH',
           headers:{'Content-Type':'application/json'},
           body: JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})
@@ -1327,8 +1327,10 @@ async function gEnsureSheetTabs(id){
   return meta.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + id + '/edit');
 }
 async function gSetSheetValues(id, tab, rows){
-  const range = encodeURI("'" + tab.replace(/'/g, "''") + "'!A1");
-  await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + range + ':clear', {
+  const tabName = "'" + tab.replace(/'/g, "''") + "'";
+  const clearRange = encodeURI(tabName + '!A1:ZZ10000');
+  const range = encodeURI(tabName + '!A1');
+  await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/' + clearRange + ':clear', {
     method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'
   });
   if(rows.length){
