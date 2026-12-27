@@ -1317,7 +1317,9 @@ async function cleanupDriveSlips(rootId){
     }
     return removed;
   };
-  return await walk(rootId, true);
+  const removed = await walk(rootId, true);
+  if(removed) gFolderCache.clear(); // กัน cache ชี้ไปโฟลเดอร์ที่ถูกลบไปแล้ว
+  return removed;
 }
 // เตรียมโฟลเดอร์สลิปของทุกหมวดเพื่อใส่ลิงก์ใน Sheet
 async function ensureSlipFolders(){
