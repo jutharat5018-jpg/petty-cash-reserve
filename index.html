@@ -696,6 +696,12 @@ async function deleteTx(id, btn){
   render();
   setMsg('ลบรายการแล้ว', 'ok');
   if(typeof autoSyncSheet === 'function') autoSyncSheet();
+  if($('autoG')?.checked && getClientId() && hasGToken() && !needScopeRefresh){
+    uploadToDrive({quiet:true}).catch(err=>console.error(err));
+  }
+  if(typeof dirHandle !== 'undefined' && dirHandle && $('autoDir')?.checked){
+    syncItemsToFolder(tx, {quiet:true}).catch(err=>console.error(err));
+  }
 }
 
 function startEdit(id){
@@ -973,6 +979,35 @@ async function syncItemsToFolder(items, opts={}){
       written++;
     }
   }
+  // ลบรูปเก่าออกจากโฟลเดอร์เมื่อลบ/แก้ไขรายการ
+  try{
+    const listDir = async h => { const a=[]; for await (const [name, ent] of h.entries()) a.push({name, kind:ent.kind}); return a; };
+    const expected = new Map();
+    for(let i=0;i<sorted.length;i++){
+      for(const f of itemSlipNames(sorted[i], i)){
+        const key = f.mm + '/' + f.cat;
+        if(!expected.has(key)) expected.set(key, new Set());
+        expected.get(key).add(f.name);
+      }
+    }
+    for(const mm of await listDir(root)){
+      if(mm.kind !== 'directory') continue;
+      const mmHandle = await root.getDirectoryHandle(mm.name);
+      for(const cat of await listDir(mmHandle)){
+        if(cat.kind !== 'directory') continue;
+        const catHandle = await mmHandle.getDirectoryHandle(cat.name);
+        const keep = expected.get(mm.name + '/' + cat.name) || new Set();
+        let hasAny = false;
+        for(const f of await listDir(catHandle)){
+          if(f.kind === 'file' && /\.(jpg|jpeg|png)$/i.test(f.name) && !keep.has(f.name)){
+            try{ await catHandle.removeEntry(f.name); }catch(e){ console.warn(e); }
+          } else hasAny = true;
+        }
+        if(!hasAny){ try{ await mmHandle.removeEntry(cat.name); }catch(e){ console.warn(e); } }
+      }
+      if(!(await listDir(mmHandle)).length){ try{ await root.removeEntry(mm.name); }catch(e){ console.warn(e); } }
+    }
+  }catch(e){ console.warn('folder cleanup skipped', e); }
   try {
     const rows = sorted;
     let csv = '\uFEFFวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป\n';
