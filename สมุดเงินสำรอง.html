@@ -668,7 +668,7 @@ async function saveTx(e){
       syncItemsToFolder([savedItem], {quiet:false}).catch(err=>{ console.error(err); dirMsg('บันทึกข้อมูลแล้ว แต่ซิงก์โฟลเดอร์ไม่สำเร็จ: '+(err.message||err), 'err'); });
     }
     // optional auto upload via Google Drive API
-    if($('autoG')?.checked && getClientId() && hasGToken()){
+    if($('autoG')?.checked && getClientId() && hasGToken() && !needScopeRefresh){
       uploadToDrive({quiet:false, onlyIds:new Set([savedItem.id])}).catch(err=>console.error(err));
     } else if($('autoG')?.checked && getClientId()){
       gMsg('บันทึกแล้ว — กำลังเชื่อมต่อ Google Drive อัตโนมัติ...');
@@ -1052,7 +1052,7 @@ const G_TOKEN_KEY = 'gdrive_token';
 const G_CLIENT_KEY = 'gdrive_client_id';
 const DEFAULT_G_CLIENT_ID = '512067164249-327go586qoakp6bk03rt9tk9isueg7tf.apps.googleusercontent.com';
 const AUTO_G_KEY = 'auto_g_api';
-let gToken = null, gTokenClient = null, gApiReady = false, gUploading = false;
+let gToken = null, gTokenClient = null, gApiReady = false, gUploading = false, needScopeRefresh = false;
 
 function gMsg(text, kind){
   const el = $('gmsg');
@@ -1167,6 +1167,7 @@ async function gFetch(path, opts={}){
   });
   if(!res.ok){
     const txt = await res.text().catch(()=> '');
+    if(res.status === 403 && /insufficient authentication scopes|insufficientScopes/i.test(txt)) needScopeRefresh = true;
     const err = new Error('Google API ' + res.status + ' ' + txt.slice(0,200));
     err.status = res.status;
     throw err;
@@ -1494,10 +1495,11 @@ let autoConnectStarted = false, autoConnectCooldown = 0;
 async function ensureAutoGoogle(){
   if(autoConnectStarted || !$('autoG')?.checked || !getClientId()) return;
   if(Date.now() < autoConnectCooldown) return;
-  if(hasGToken()) return;
+  if(hasGToken() && !needScopeRefresh) return;
   autoConnectStarted = true;
   try{
-    await ensureGAuth();
+    await ensureGAuth(needScopeRefresh);
+    needScopeRefresh = false;
     $('autoG').checked = true;
     localStorage.setItem(AUTO_G_KEY, '1');
     showToast('เชื่อมต่อ Google Drive สำเร็จ — ซิงก์สลิปและ Google Sheet อัตโนมัติแล้ว', 'ok');
@@ -1565,12 +1567,11 @@ function initTheme(){
   // โหลดสคริปต์ Google ล่วงหน้าเพื่อให้ขอสิทธิ์ได้ทันทีเมื่อผู้ใช้โต้ตอบครั้งแรก
   if($('autoG')?.checked && getClientId()) ensureGApi().catch(()=>{});
   // Auto-sync on open when already connected (no popup).
-  if($('autoG')?.checked && getClientId() && hasGToken()){
+  if($('autoG')?.checked && getClientId() && hasGToken() && !needScopeRefresh){
     autoSyncSheet();
     uploadToDrive({quiet:true}).catch(()=>{});
-  } else {
-    document.addEventListener('pointerdown', ()=>ensureAutoGoogle(), {capture:true});
   }
+  document.addEventListener('pointerdown', ()=>ensureAutoGoogle(), {capture:true});
 })();
 </script>
 </body>
