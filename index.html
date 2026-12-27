@@ -980,6 +980,12 @@ async function syncItemsToFolder(items, opts={}){
     const mf = await root.getFileHandle('รายการทั้งหมด.csv', {create:true});
     const w = await mf.createWritable(); await w.write(new Blob([csv], {type:'text/csv;charset=utf-8'})); await w.close();
   } catch(e) { console.warn('manifest write failed', e); }
+  try {
+    const bf = await root.getFileHandle('backup.json', {create:true});
+    const bw = await bf.createWritable();
+    await bw.write(new Blob([JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})], {type:'application/json'}));
+    await bw.close();
+  } catch(e) { console.warn('folder backup.json write failed', e); }
   if(!opts.quiet) dirMsg('ซิงก์โฟลเดอร์แล้ว: เขียนใหม่ ' + written + ' รูป, มีอยู่แล้ว ' + skipped + ' รูป (ปลายทาง: ' + (dirHandle.name || 'ที่เลือก') + '/สลิป)', 'ok');
   return {written, skipped};
 }
@@ -1026,7 +1032,7 @@ async function forgetFolder(){
 }
 async function restoreFolderHandle(){
   try{
-    $('autoDir').checked = localStorage.getItem(AUTO_DIR_KEY) === '1';
+    $('autoDir').checked = localStorage.getItem(AUTO_DIR_KEY) !== '0';
     if(!window.showDirectoryPicker){
       dirMsg('เบราว์เซอร์นี้ไม่รองรับการบันทึกลงโฟลเดอร์อัตโนมัติ (ใช้ Chrome/Edge) — ยังใช้ดาวน์โหลด ZIP ได้ปกติ', '');
       return;
@@ -1053,6 +1059,7 @@ const G_CLIENT_KEY = 'gdrive_client_id';
 const DEFAULT_G_CLIENT_ID = '512067164249-327go586qoakp6bk03rt9tk9isueg7tf.apps.googleusercontent.com';
 const AUTO_G_KEY = 'auto_g_api';
 let gToken = null, gTokenClient = null, gApiReady = false, gUploading = false, needScopeRefresh = false;
+const gFolderCache = new Map(); // parentId/name -> folderId (ใช้ร่วมกันระหว่างอัปโหลด/link/กู้คืน)
 
 function gMsg(text, kind){
   const el = $('gmsg');
@@ -1223,6 +1230,66 @@ async function gUploadBlob(name, parentId, blob){
   if(!res.ok) throw new Error('upload ' + res.status + ' ' + (await res.text().catch(()=>'')));
   return res.json();
 }
+function slipExt(dataUrl){ return String(dataUrl||'').startsWith('data:image/png') ? 'png' : 'jpg'; }
+function slipFileName(x, n, i, ext){
+  return clean(x.date) + '_' + String(n+1).padStart(3,'0') + '_' + (i+1) + '_' + clean(x.desc) + '_' + clean(String(x.id).slice(-6)) + '.' + ext;
+}
+async function gListChildren(parentId){
+  const out = [];
+  let pageToken = '';
+  do{
+    const p = {q: "'" + gQ(parentId) + "' in parents and trashed=false", fields:'nextPageToken,files(id,name,mimeType)', spaces:'drive', pageSize:'1000'};
+    if(pageToken) p.pageToken = pageToken;
+    const data = await gFetch('/drive/v3/files?' + new URLSearchParams(p));
+    out.push(...(data.files || []));
+    pageToken = data.nextPageToken || '';
+  }while(pageToken);
+  return out;
+}
+// ลบรูปเก่าใน Drive เมื่อลบ/แก้ไขรายการ (ในโฟลเดอร์ สลิป เท่านั้น)
+async function cleanupDriveSlips(rootId){
+  const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+  const expected = new Set();
+  for(let n=0; n<items.length; n++){
+    const pics = safePics(items[n]);
+    for(let i=0; i<pics.length; i++) expected.add(slipFileName(items[n], n, i, slipExt(pics[i])));
+  }
+  const walk = async (id, isRoot)=>{
+    let removed = 0;
+    const kids = await gListChildren(id);
+    for(const f of kids){
+      if(f.mimeType === 'application/vnd.google-apps.folder') removed += await walk(f.id, false);
+      else if(!(isRoot && f.name === 'backup.json') && !expected.has(f.name) && /\.(jpg|jpeg|png)$/i.test(f.name)){
+        try{ await gFetch('https://www.googleapis.com/drive/v3/files/' + f.id, {method:'DELETE'}); removed++; }
+        catch(e){ console.warn('delete stale slip failed', e); }
+      }
+    }
+    return removed;
+  };
+  return await walk(rootId, true);
+}
+// เตรียมโฟลเดอร์สลิปของทุกหมวดเพื่อใส่ลิงก์ใน Sheet
+async function ensureSlipFolders(){
+  await ensureGAuth();
+  const rootId = await gEnsureFolder('สลิป', 'root', gFolderCache);
+  const links = new Map();
+  const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+  for(const x of items){
+    if(!safePics(x).length) continue;
+    const key = monthKey(x.date) + '|' + x.type + '|' + (x.cat||'ไม่ระบุหมวด').trim();
+    if(links.has(key)) continue;
+    const mm = clean(monthKey(x.date) || 'ไม่ระบุเดือน');
+    const cat = typeShort(x.type) + '-' + clean(x.cat||'ไม่ระบุหมวด');
+    const monthFolder = await gEnsureFolder(mm, rootId, gFolderCache);
+    links.set(key, await gEnsureFolder(cat, monthFolder, gFolderCache));
+  }
+  return links;
+}
+const slipLinkCell = (folderLinks, x)=>{
+  const id = folderLinks && folderLinks.get(monthKey(x.date) + '|' + x.type + '|' + (x.cat||'ไม่ระบุหมวด').trim());
+  return id ? '=HYPERLINK("https://drive.google.com/drive/folders/' + id + '","ดูสลิป")' : '';
+};
+
 async function uploadToDrive(opts={}){
   if(gUploading){ if(!opts.quiet) gMsg('กำลังอัปโหลดอยู่แล้ว รอสักครู่...'); return; }
   const btn = $('gd');
@@ -1235,7 +1302,7 @@ async function uploadToDrive(opts={}){
     say('กำลังเชื่อมต่อ Google Drive...');
     await ensureGAuth();
     say('กำลังเตรียมโฟลเดอร์ "สลิป" ใน Google Drive...');
-    const cache = new Map();
+    const cache = gFolderCache;
     const rootId = await gEnsureFolder('สลิป', 'root', cache);
 
     const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
@@ -1247,8 +1314,7 @@ async function uploadToDrive(opts={}){
       const monthFolder = await gEnsureFolder(clean(monthKey(x.date) || 'ไม่ระบุเดือน'), rootId, cache);
       const catFolder = await gEnsureFolder(typeShort(x.type) + '-' + clean(x.cat||'ไม่ระบุหมวด'), monthFolder, cache);
       for(let i=0; i<pics.length; i++){
-        const ext = pics[i].startsWith('data:image/png') ? 'png' : 'jpg';
-        const name = clean(x.date) + '_' + String(n+1).padStart(3,'0') + '_' + (i+1) + '_' + clean(x.desc) + '_' + clean(String(x.id).slice(-6)) + '.' + ext;
+        const name = slipFileName(x, n, i, slipExt(pics[i]));
         say('กำลังส่ง ' + (sent+skip+fail+1) + ' รูป... (ใหม่ ' + sent + ' / มีแล้ว ' + skip + ' / ผิดพลาด ' + fail + ')');
         try{
           if(await gFindFile(name, catFolder)){ skip++; continue; }
@@ -1272,6 +1338,7 @@ async function uploadToDrive(opts={}){
         await gUploadBlob(backupName, rootId, backupBlob);
       }
     }catch(err){ console.warn('backup.json upload failed', err); }
+    try{ await cleanupDriveSlips(rootId); }catch(err){ console.warn('Drive cleanup failed', err); }
 
     const msg = 'ส่งสลิปเข้า Google Drive เสร็จ: ใหม่ ' + sent + ' รูป, มีแล้ว ' + skip + ' รูป, ผิดพลาด ' + fail + ' รูป (โฟลเดอร์ สลิป/เดือน/ประเภท-หมวดหมู่)';
     gMsg(msg, fail ? 'err' : 'ok');
@@ -1376,12 +1443,46 @@ async function gSetSheetValues(id, tab, rows){
     });
   }
 }
-function buildSheetData(){
+async function gFormatSheets(id, wanted){
+  const meta = await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title,sheets.properties.sheetId');
+  const byTitle = new Map((meta.sheets || []).map(sh => [sh.properties.title, sh.properties.sheetId]));
+  const requests = [];
+  const hdr = {backgroundColor:{red:0.13,green:0.34,blue:0.52}, textFormat:{bold:true, foregroundColor:{red:1,green:1,blue:1}, fontSize:11}, horizontalAlignment:'CENTER', verticalAlignment:'MIDDLE'};
+  const ttl = {textFormat:{bold:true, fontSize:16, foregroundColor:{red:0.13,green:0.34,blue:0.52}}};
+  const addFmt = (sheetId,r1,r2,c1,c2,fmt,fields)=> requests.push({repeatCell:{range:{sheetId,startRowIndex:r1,endRowIndex:r2,startColumnIndex:c1,endColumnIndex:c2},cell:{userEnteredFormat:fmt},fields}});
+  const addGrid = (sheetId, frozen)=> requests.push({updateSheetProperties:{properties:{sheetId,gridProperties:{frozenRowCount:frozen}},fields:'gridProperties.frozenRowCount'}});
+  const addNum = (sheetId, c1, c2)=> addFmt(sheetId,2,10000,c1,c2,{numberFormat:{type:'NUMBER',pattern:'#,##0.00'},horizontalAlignment:'RIGHT'},'userEnteredFormat.numberFormat,userEnteredFormat.horizontalAlignment');
+  const addWidths = (sheetId, arr)=> arr.forEach((w,i)=> requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:i,endIndex:i+1},properties:{pixelSize:w},fields:'pixelSize'}}));
+
+  const mainId = byTitle.get(SHEET_MAIN);
+  if(mainId != null){
+    addFmt(mainId,0,1,0,1,ttl,'userEnteredFormat.textFormat');
+    addFmt(mainId,1,2,0,10,hdr,'userEnteredFormat');
+    addGrid(mainId,2);
+    addNum(mainId,3,6); addNum(mainId,8,9);
+    addWidths(mainId,[110,120,270,110,110,120,30,130,120,110]);
+  }
+  for(const cat of wanted.slice(1)){
+    const sid = byTitle.get(cat);
+    if(sid == null) continue;
+    addFmt(sid,0,1,0,1,ttl,'userEnteredFormat.textFormat');
+    addFmt(sid,1,2,0,8,hdr,'userEnteredFormat');
+    addGrid(sid,2);
+    addNum(sid,3,4);
+    addWidths(sid,[110,120,280,120,120,140,180,110]);
+  }
+  for(let i=0;i<requests.length;i+=80){
+    await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({requests:requests.slice(i,i+80)})
+    });
+  }
+}
+function buildSheetData(folderLinks){
   const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
   const months = [...group(sorted, x=>monthKey(x.date)).keys()].filter(Boolean).sort();
 
   // Main ledger sheet (matches Excel: เงินสำรอง)
-  const main = [['เงินสำรอง'], ['เดือน','วันที่','รายการ','ฝาก','ถอน','คงเหลือ','','สรุป','จำนวนเงิน']];
+  const main = [['เงินสำรอง'], ['เดือน','วันที่','รายการ','ฝาก','ถอน','คงเหลือ','','สรุป','จำนวนเงิน','ลิงก์สลิป']];
   let carry = 0;
   for(let mi=0; mi<months.length; mi++){
     const mm = months[mi];
@@ -1392,7 +1493,7 @@ function buildSheetData(){
 
     // opening balance row (like "ยอดยกมา")
     if(mi > 0 || carry !== 0){
-      main.push([mName, '', 'ยอดยกมา', carry || '', '', carry, '', '', '']);
+      main.push([mName, '', 'ยอดยกมา', carry || '', '', carry, '', '', '', '']);
     }
 
     for(const x of cur){
@@ -1400,40 +1501,40 @@ function buildSheetData(){
       const isIn = x.type === 'in';
       if(isIn) bal += amt; else bal -= amt;
       const isFirst = (main.length === startRow);
-      main.push([isFirst ? mName : '', sheetDate(x.date), x.desc || x.cat || (isIn ? 'เงินเข้า' : 'เบิกออก'), isIn ? amt : '', !isIn ? amt : '', bal, '', '', '']);
+      main.push([isFirst ? mName : '', sheetDate(x.date), x.desc || x.cat || (isIn ? 'เงินเข้า' : 'เบิกออก'), isIn ? amt : '', !isIn ? amt : '', bal, '', '', '', slipLinkCell(folderLinks, x)]);
     }
 
     const inSum = sumAmt(cur.filter(x=>x.type==='in'));
     const outSum = sumAmt(cur.filter(x=>x.type==='out'));
-    const ensureRow = (idx)=>{ while(main.length <= idx) main.push(['','','','','','','','','']); };
+    const ensureRow = (idx)=>{ while(main.length <= idx) main.push(['','','','','','','','','','']); };
     // place summary block at the month start row (right side, like Excel)
     ensureRow(startRow);     if(main[startRow])   { main[startRow][7] = 'เงินฝาก';  main[startRow][8] = inSum; }
     ensureRow(startRow+1);   if(main[startRow+1]) { main[startRow+1][7] = 'ถอนรวม';  main[startRow+1][8] = outSum; }
     ensureRow(startRow+2);   if(main[startRow+2]) { main[startRow+2][7] = 'คงเหลือ'; main[startRow+2][8] = bal; }
     ensureRow(startRow+3);   if(main[startRow+3]) { main[startRow+3][7] = 'ยอดยกไป'; main[startRow+3][8] = bal; }
     carry = bal;
-    main.push(['','','','','','','','','']); // spacer between months
+    main.push(['','','','','','','','','','']); // spacer between months
   }
-  if(sorted.length === 0) main.push(['-','','ยังไม่มีรายการ','','','', '', 'คงเหลือ', 0]);
+  if(sorted.length === 0) main.push(['-','','ยังไม่มีรายการ','','','', '', 'คงเหลือ', 0, '']);
 
   // Per-category sheets (like ค่าส่งของ / ค่าใช้จ่ายในบริษัท)
   const cats = [...new Set(sorted.map(x => (x.cat||'ไม่ระบุหมวด').trim()).filter(Boolean))];
   const byCat = {};
   for(const cat of cats){
     const items = sorted.filter(x => (x.cat||'ไม่ระบุหมวด').trim() === cat);
-    const rows = [[cat], ['เดือน','วันที่','รายการ','จำนวนเงิน','','ยอดรวม']];
+    const rows = [[cat], ['เดือน','วันที่','รายการ','จำนวนเงิน','','ยอดรวม','','ลิงก์สลิป']];
     let total = 0, lastMM = '';
     for(const x of items){
       const mm = monthKey(x.date);
       const mName = monthNameTH(mm);
       const amt = Number(x.amt)||0;
       total += (x.type === 'in' ? amt : amt); // show amount
-      rows.push([mm!==lastMM ? mName : '', sheetDate(x.date), x.desc|| (x.type==='in'?'เงินเข้า':'เบิกออก'), (x.type==='in'?amt:amt), '', '']);
+      rows.push([mm!==lastMM ? mName : '', sheetDate(x.date), x.desc|| (x.type==='in'?'เงินเข้า':'เบิกออก'), amt, '', '', '', slipLinkCell(folderLinks, x)]);
       lastMM = mm;
     }
     // place total on the right like Excel
-    if(rows.length > 2) rows[2][5] = total; else rows.push(['','','ยอดรวม',total,'','']);
-    rows.push(['','','ยอดรวม',total,'','']);
+    if(rows.length > 2) rows[2][5] = total; else rows.push(['','','ยอดรวม',total,'','','','']);
+    rows.push(['','','ยอดรวม',total,'','','','']);
     byCat[cat] = rows;
   }
 
@@ -1447,12 +1548,15 @@ async function syncToSheet(opts={}){
     await ensureGAuth();
     if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets...');
     const id = await gEnsureSheet();
-    const data = buildSheetData();
+    let folderLinks = null;
+    try{ folderLinks = await ensureSlipFolders(); }catch(e){ console.warn('slip links skipped', e); }
+    const data = buildSheetData(folderLinks);
     const wanted = [SHEET_MAIN, ...data.cats];
     const url = await gEnsureSheetTabs(id, wanted);
     sheetUrl = url;
     await gSetSheetValues(id, SHEET_MAIN, data.main);
     for(const cat of data.cats) await gSetSheetValues(id, cat, data.byCat[cat]);
+    try{ await gFormatSheets(id, wanted); }catch(e){ console.warn('sheet formatting skipped', e); }
     const link = $('sheetLink');
     if(link){ link.href = url; link.style.display = ''; link.textContent = 'เปิด Google Sheet ↗'; }
     if(!opts.quiet) gMsg('อัปเดต Google Sheets เสร็จแล้ว (รูปแบบสมุดบัญชี: เงินสำรอง + แยกหมวดหมู่)', 'ok');
@@ -1496,10 +1600,12 @@ async function ensureAutoGoogle(){
   if(autoConnectStarted || !$('autoG')?.checked || !getClientId()) return;
   if(Date.now() < autoConnectCooldown) return;
   if(hasGToken() && !needScopeRefresh) return;
+  if(folderMode) return; // ใช้โฟลเดอร์ สลิป แทน ไม่ต้องขอสิทธิ์ Google
   autoConnectStarted = true;
   try{
     await ensureGAuth(needScopeRefresh);
     needScopeRefresh = false;
+    await restoreFromDrive({sync:false});
     $('autoG').checked = true;
     localStorage.setItem(AUTO_G_KEY, '1');
     showToast('เชื่อมต่อ Google Drive สำเร็จ — ซิงก์สลิปและ Google Sheet อัตโนมัติแล้ว', 'ok');
@@ -1527,6 +1633,108 @@ function initTheme(){
     localStorage.setItem(THEME_KEY, next);
     applyTheme(next);
   });
+}
+
+// กู้คืนข้อมูลอัตโนมัติจาก backup.json (Drive API หรือโฟลเดอร์ สลิป)
+let restoreTried = false, folderMode = false, bootstrapStarted = false;
+function normTx(x){
+  return {
+    id: String(x.id || (Date.now() + Math.random())),
+    type: x.type === 'in' ? 'in' : 'out',
+    date: String(x.date || today),
+    cat: String(x.cat || 'ไม่ระบุหมวด'),
+    desc: String(x.desc || ''),
+    amt: Math.abs(Number(x.amt) || 0),
+    who: String(x.who || ''),
+    note: String(x.note || ''),
+    pics: Array.isArray(x.pics) ? x.pics.filter(p => typeof p === 'string' && p.startsWith('data:image/')) : []
+  };
+}
+async function readBackupFromFolder(){
+  if(!dirHandle) return null;
+  try{
+    const root = await getSlipRootDir();
+    const fh = await root.getFileHandle('backup.json', {create:false});
+    return JSON.parse(await (await fh.getFile()).text());
+  }catch{ return null; }
+}
+async function readBackupFromDrive(){
+  await ensureGAuth();
+  const rootId = await gEnsureFolder('สลิป', 'root', gFolderCache);
+  const id = await gFindFile('backup.json', rootId);
+  if(!id) return null;
+  const txt = await gFetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media');
+  return typeof txt === 'string' ? JSON.parse(txt) : txt;
+}
+async function restoreFromDrive(opts={}){
+  if(restoreTried || tx.length > 0) return 0;
+  restoreTried = true;
+  let data = null;
+  try{ data = await readBackupFromFolder(); }catch(e){ console.warn(e); }
+  if(!data && getClientId() && hasGToken()){
+    try{ data = await readBackupFromDrive(); }catch(e){ console.warn(e); }
+  }
+  if(!data || !Array.isArray(data.items) || !data.items.length) return 0;
+  let n = 0;
+  for(const raw of data.items){
+    try{ await req(store('readwrite').put(normTx(raw))); n++; }catch(e){ console.warn(e); }
+  }
+  if(n){
+    tx = (await req(store('readonly').getAll())).map(normTx);
+    render();
+    showToast('ดึงข้อมูล ' + n + ' รายการจาก Google Drive กลับมาแล้ว', 'ok');
+    if(opts.sync !== false && $('autoG')?.checked && getClientId() && hasGToken()){
+      autoSyncSheet();
+      uploadToDrive({quiet:true}).catch(()=>{});
+    }
+  }
+  return n;
+}
+// เลือกเส้นทางอัตโนมัติ: โฟลเดอร์ สลิป (ไม่มีวันหมดอายุ) > OAuth แบบเงียบ
+async function bootstrapCloud(){
+  if(bootstrapStarted || !$('autoG')?.checked || Date.now() < autoConnectCooldown) return;
+  bootstrapStarted = true;
+  try{
+    if(window.showDirectoryPicker){
+      let h = dirHandle;
+      if(!h) h = await idbGetHandle().catch(()=>null);
+      if(h){
+        dirHandle = h;
+        if(await verifyDirPermission(h, true)){
+          folderMode = true;
+          $('autoDir').checked = true;
+          localStorage.setItem(AUTO_DIR_KEY, '1');
+          showToast('เชื่อมโฟลเดอร์ สลิป แล้ว — ซิงก์อัตโนมัติโดยไม่ต้องยืนยันสิทธิ์ Google', 'ok');
+          await restoreFromDrive({sync:false});
+          await syncItemsToFolder(tx, {quiet:true});
+          if(hasGToken()){ autoSyncSheet(); uploadToDrive({quiet:true}).catch(()=>{}); }
+          return;
+        }
+      }
+    }
+    // เครื่องใหม่ที่ยังไม่เคยให้สิทธิ์ Google เลย → เลือกโฟลเดอร์ สลิป ครั้งเดียวก็ใช้ได้เลย ไม่ต้อง Allow
+    if(!localStorage.getItem(G_TOKEN_KEY) && !needScopeRefresh && window.showDirectoryPicker){
+      try{
+        const h = await window.showDirectoryPicker({mode:'readwrite'});
+        dirHandle = h;
+        await idbSetHandle(h);
+        if(!(await verifyDirPermission(h, true))) throw new Error('ไม่ได้รับสิทธิ์เขียนโฟลเดอร์');
+        folderMode = true;
+        $('autoDir').checked = true;
+        localStorage.setItem(AUTO_DIR_KEY, '1');
+        showToast('เชื่อมโฟลเดอร์ สลิป สำเร็จ — ซิงก์อัตโนมัติโดยไม่ต้องยืนยันสิทธิ์ Google อีกเลย', 'ok');
+        await restoreFromDrive({sync:false});
+        await syncItemsToFolder(tx, {quiet:true});
+        return;
+      }catch(err){
+        if(err && err.name === 'AbortError'){ /* ยกเลิก → ใช้ OAuth แทน */ }
+        else console.warn('folder picker skipped', err);
+      }
+    }
+    await ensureAutoGoogle();
+  }finally{
+    bootstrapStarted = false;
+  }
 }
 
 // Init
@@ -1564,14 +1772,15 @@ function initTheme(){
     $('save').disabled = true;
   }
   render();
+  document.addEventListener('pointerdown', ()=>bootstrapCloud(), {capture:true});
   // โหลดสคริปต์ Google ล่วงหน้าเพื่อให้ขอสิทธิ์ได้ทันทีเมื่อผู้ใช้โต้ตอบครั้งแรก
   if($('autoG')?.checked && getClientId()) ensureGApi().catch(()=>{});
-  // Auto-sync on open when already connected (no popup).
+  // กู้คืน + ซิงก์อัตโนมัติเมื่อเปิดเว็บและเชื่อมต่อไว้แล้ว (ไม่เด้งหน้าต่าง)
   if($('autoG')?.checked && getClientId() && hasGToken() && !needScopeRefresh){
+    await restoreFromDrive({sync:false});
     autoSyncSheet();
     uploadToDrive({quiet:true}).catch(()=>{});
   }
-  document.addEventListener('pointerdown', ()=>ensureAutoGoogle(), {capture:true});
 })();
 </script>
 </body>
