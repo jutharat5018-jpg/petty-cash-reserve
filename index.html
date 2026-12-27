@@ -1042,7 +1042,7 @@ async function restoreFolderHandle(){
 }
 
 // Google Drive direct auto-upload (OAuth 2.0)
-const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const G_SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets';
 const G_TOKEN_KEY = 'gdrive_token';
 const G_CLIENT_KEY = 'gdrive_client_id';
 const DEFAULT_G_CLIENT_ID = '512067164249-327go586qoakp6bk03rt9tk9isueg7tf.apps.googleusercontent.com';
@@ -1255,7 +1255,7 @@ async function uploadToDrive(opts={}){
       const backupBlob = new Blob([JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})], {type:'application/json'});
       const existing = await gFindFile(backupName, rootId);
       if(existing){
-        await gFetch('/drive/v3/files/' + existing + '?uploadType=media', {
+        await gFetch('https://www.googleapis.com/upload/drive/v3/files/' + existing + '?uploadType=media', {
           method:'PATCH',
           headers:{'Content-Type':'application/json'},
           body: JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})
