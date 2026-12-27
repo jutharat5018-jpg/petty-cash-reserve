@@ -201,11 +201,21 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
   background:var(--ink);color:var(--card);padding:10px 18px;border-radius:999px;
   font-size:.88rem;font-weight:600;box-shadow:var(--shadowLg);opacity:0;pointer-events:none;
   transition:opacity .2s,transform .2s;z-index:50;max-width:92vw;text-align:center;
+  display:flex;align-items:center;gap:12px;
 }
-#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #toast.err{background:var(--out);color:#fff}
 #toast.ok{background:var(--accent);color:#fff}
+#toast button{background:rgba(255,255,255,.2);color:inherit;border:1px solid rgba(255,255,255,.5);border-radius:999px;padding:4px 12px;font-size:.82rem}
+.sync-badge{
+  padding:4px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line);
+  font-size:.75rem;font-weight:600;color:var(--mute);white-space:nowrap;cursor:default;
+}
+.sync-badge.ok{background:var(--inbg);color:var(--in);border-color:transparent}
+.sync-badge.busy{background:var(--accentSoft);color:var(--accent);border-color:transparent}
+.sync-badge.err{background:var(--outbg);color:var(--out);border-color:transparent;cursor:pointer}
 @media(max-width:600px){
+  .sync-badge{font-size:.7rem;padding:3px 8px}
   main{padding:14px 12px 48px}
   section,.card{padding:14px}
   form.card{padding:16px}
@@ -224,6 +234,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
   </div>
   <div class="spacer"></div>
   <div class="chip" id="balChip">0.00 ฿</div>
+  <span id="syncBadge" class="sync-badge" title="สถานะซิงก์อัตโนมัติ">○ รอเชื่อมต่อ</span>
   <button type="button" class="icon-btn" id="themeBtn" title="สลับโหมดมืด/สว่าง" aria-label="สลับโหมดมืด/สว่าง">🌙</button>
 </div></header>
 <main>
@@ -278,12 +289,15 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
       </label>
       <label>รูปบิล / สลิป (แนบได้หลายรูป)
         <input type="file" id="pics" accept="image/*" multiple>
+        <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+        <span class="small">บีบอัดรูปอัตโนมัติ (≤1600px) · แนบได้หลายรูป</span>
       </label>
     </div>
     <div id="editPics" class="small" style="margin-top:8px"></div>
     <div class="bar" style="margin-top:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="primary" id="save" type="submit">บันทึกรายการ</button>
+        <button type="button" id="camBtn" title="เปิดกล้องหลังเพื่อถ่ายสลิปใหม่">📷 ถ่ายรูปสลิป</button>
         <button type="button" id="cancel" class="ghost" hidden>ยกเลิกการแก้ไข</button>
       </div>
       <div class="small" id="msg" role="status" aria-live="polite"></div>
@@ -396,7 +410,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
   </section>
   </div>
 
-  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="toast" role="status" aria-live="polite"><span id="toastText"></span><button type="button" id="undoBtn" hidden>↩ เลิกทำ</button></div>
 
   <dialog id="view">
     <div class="dlgbar">
@@ -436,15 +450,40 @@ function group(arr, keyFn){
   return m;
 }
 
-let toastTimer = null;
-function showToast(text, kind){
+let toastTimer = null, undoHandler = null;
+function showToast(text, kind, undo){
   const el = $('toast');
   if(!el || !text) return;
-  el.textContent = text;
+  $('toastText').textContent = text;
+  const ub = $('undoBtn');
+  undoHandler = typeof undo === 'function' ? undo : null;
+  if(ub) ub.hidden = !undoHandler;
   el.className = 'show ' + (kind||'');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=>{ el.className = ''; }, 2800);
+  toastTimer = setTimeout(()=>{ el.className = ''; if(ub) ub.hidden = true; undoHandler = null; }, undoHandler ? 5500 : 2800);
 }
+$('undoBtn')?.addEventListener('click', ()=>{
+  const fn = undoHandler; undoHandler = null;
+  clearTimeout(toastTimer); $('toast').className = ''; $('undoBtn').hidden = true;
+  if(fn) fn();
+});
+// ตัวบอกสถานะซิงก์แบบเล็ก ๆ บนแถบด้านบน
+let syncPending = 0, syncLastErr = '';
+function renderSyncBadge(state){
+  const el = $('syncBadge'); if(!el) return;
+  if(state === 'busy'){ el.textContent = '↻ กำลังซิงก์'; el.className = 'sync-badge busy'; el.title = 'กำลังซิงก์ข้อมูล/สลิปอัตโนมัติ'; }
+  else if(state === 'err'){ el.textContent = '⚠ ซิงก์ไม่สำเร็จ'; el.className = 'sync-badge err'; el.title = syncLastErr || 'ซิงก์ไม่สำเร็จ (กดเพื่อดูรายละเอียด)'; }
+  else if(state === 'ok'){ el.textContent = '✓ ซิงก์แล้ว ' + new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}); el.className = 'sync-badge ok'; el.title = 'ซิงก์ข้อมูลและสลิปอัตโนมัติแล้ว'; }
+  else { el.textContent = '○ รอเชื่อมต่อ'; el.className = 'sync-badge'; el.title = 'ยังไม่เชื่อมต่อคลาวด์'; }
+}
+function syncStart(){ syncPending++; renderSyncBadge('busy'); }
+function syncDone(ok, err){
+  syncPending = Math.max(0, syncPending - 1);
+  if(!ok) syncLastErr = err || 'ซิงก์ไม่สำเร็จ';
+  else if(!syncPending) syncLastErr = '';
+  renderSyncBadge(syncPending ? 'busy' : (syncLastErr ? 'err' : 'ok'));
+}
+$('syncBadge')?.addEventListener('click', ()=>{ if(syncLastErr) showToast(syncLastErr, 'err'); });
 function setMsg(text, kind){
   const el = $('msg');
   if(el){ el.textContent = text || ''; el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : ''); }
@@ -604,7 +643,9 @@ function shrink(file){
         g.fillRect(0,0,c.width,c.height);
         g.drawImage(im,0,0,c.width,c.height);
         URL.revokeObjectURL(u);
-        ok(c.toDataURL('image/jpeg', .82));
+        let q = .82, out = c.toDataURL('image/jpeg', q);
+        while(out.length > 820000 && q > .55){ q -= .1; out = c.toDataURL('image/jpeg', q); }
+        ok(out);
       }catch(e){ URL.revokeObjectURL(u); no(e); }
     };
     im.onerror = (e)=>{ URL.revokeObjectURL(u); no(e); };
@@ -633,8 +674,22 @@ function showEditPics(){
     </span>`).join('');
 }
 
+let saving = false;
 async function saveTx(e){
   e.preventDefault();
+  if(saving) return;
+  const dup = !editing && tx.some(y =>
+    y.date === $('date').value && +y.amt === +$('amt').value &&
+    y.cat === $('cat').value.trim() && y.desc === $('desc').value.trim() && y.type === $('type').value);
+  if(dup && $('save').dataset.sure !== '1'){
+    $('save').dataset.sure = '1';
+    $('save').textContent = 'กดอีกครั้งเพื่อยืนยัน';
+    setMsg('พบรายการเดิมวันที่/จำนวน/ชื่อเหมือนกัน — กดบันทึกอีกครั้งถ้าต้องการบันทึกซ้ำ', 'err');
+    setTimeout(()=>{ if($('save').dataset.sure){ delete $('save').dataset.sure; $('save').textContent = editing ? 'บันทึกการแก้ไข' : 'บันทึกรายการ'; } }, 4000);
+    return;
+  }
+  delete $('save').dataset.sure;
+  saving = true;
   $('save').disabled = true;
   setMsg('กำลังบันทึก...');
   try{
@@ -662,7 +717,10 @@ async function saveTx(e){
     const savedItem = x;
     resetForm();
     render();
-    setMsg(newPics.length ? `บันทึกแล้ว (เพิ่มรูป ${newPics.length} รูป)` : 'บันทึกแล้ว', 'ok');
+    const rawKb = Math.round(files.reduce((a,f)=>a+f.size,0)/1024);
+    const outKb = Math.round(newPics.reduce((a,p)=>a+p.length*3/4,0)/1024);
+    const picNote = newPics.length ? ` (บีบอัดรูป ${newPics.length} รูป ${rawKb}→${outKb} KB)` : '';
+    setMsg('บันทึกแล้ว' + picNote, 'ok');
     // auto sync to local/Google Drive folder (File System Access API)
     if(typeof dirHandle !== 'undefined' && $('autoDir')?.checked && dirHandle){
       syncItemsToFolder([savedItem], {quiet:false}).catch(err=>{ console.error(err); dirMsg('บันทึกข้อมูลแล้ว แต่ซิงก์โฟลเดอร์ไม่สำเร็จ: '+(err.message||err), 'err'); });
@@ -679,8 +737,23 @@ async function saveTx(e){
     console.error(err);
     setMsg('บันทึกไม่สำเร็จ กรุณาตรวจข้อมูล หรือใช้รูป JPG/PNG', 'err');
   }finally{
+    saving = false;
     $('save').disabled = false;
   }
+}
+
+let undoData = null, undoTimer = null, deleteSyncTimer = null;
+function runDeleteSync(){
+  if($('autoG')?.checked && getClientId() && hasGToken() && !needScopeRefresh){
+    uploadToDrive({quiet:true}).catch(err=>console.error(err));
+  }
+  if(typeof dirHandle !== 'undefined' && dirHandle && $('autoDir')?.checked){
+    syncItemsToFolder(tx, {quiet:true}).catch(err=>console.error(err));
+  }
+}
+function scheduleDeleteSync(){
+  clearTimeout(deleteSyncTimer);
+  deleteSyncTimer = setTimeout(()=>{ deleteSyncTimer = null; runDeleteSync(); }, 5000);
 }
 
 async function deleteTx(id, btn){
@@ -690,17 +763,31 @@ async function deleteTx(id, btn){
     setTimeout(()=>{ if(btn.dataset.sure){ delete btn.dataset.sure; btn.textContent='ลบ'; } }, 2500);
     return;
   }
+  const removed = tx.find(x => x.id === id);
   await req(store('readwrite').delete(id));
   tx = tx.filter(x => x.id !== id);
   if(editing && editing.id === id) resetForm();
   render();
+  clearTimeout(undoTimer);
   setMsg('ลบรายการแล้ว', 'ok');
   if(typeof autoSyncSheet === 'function') autoSyncSheet();
-  if($('autoG')?.checked && getClientId() && hasGToken() && !needScopeRefresh){
-    uploadToDrive({quiet:true}).catch(err=>console.error(err));
-  }
-  if(typeof dirHandle !== 'undefined' && dirHandle && $('autoDir')?.checked){
-    syncItemsToFolder(tx, {quiet:true}).catch(err=>console.error(err));
+  scheduleDeleteSync(); // รอ 5 วินาทีเผื่อกดเลิกทำ ก่อนลบรูปใน Drive
+  if(removed){
+    const snap = JSON.parse(JSON.stringify(removed));
+    undoData = snap;
+    showToast('ลบรายการแล้ว', 'ok', async ()=>{
+      clearTimeout(deleteSyncTimer); deleteSyncTimer = null;
+      try{
+        await req(store('readwrite').put(snap));
+        tx = tx.filter(y=>y.id!==snap.id).concat(snap);
+        render();
+        showToast('เลิกทำแล้ว — กู้คืนรายการและสลิปแล้ว', 'ok');
+        if(typeof autoSyncSheet === 'function') autoSyncSheet();
+        runDeleteSync();
+      }catch(err){ console.error(err); showToast('เลิกทำไม่สำเร็จ', 'err'); }
+      if(undoData && undoData.id === snap.id) undoData = null;
+    });
+    undoTimer = setTimeout(()=>{ if(undoData && undoData.id === snap.id) undoData = null; }, 5500);
   }
 }
 
@@ -753,6 +840,21 @@ document.addEventListener('click', async (e) => {
 });
 
 $('f').addEventListener('submit', saveTx);
+$('camBtn')?.addEventListener('click', ()=> $('cam').click());
+$('cam')?.addEventListener('change', ()=>{
+  const files = [...$('cam').files || []];
+  if(!files.length) return;
+  try{
+    const dt = new DataTransfer();
+    for(const f of [...$('pics').files || [], ...files]) dt.items.add(f);
+    $('pics').files = dt.files;
+    setMsg(`เพิ่มรูปจากกล้อง ${files.length} รูป (รวม ${dt.files.length} รูป) กดบันทึกรายการเพื่อใช้รูปเหล่านี้`, '');
+  }catch(err){
+    console.warn(err);
+    showToast('เบราว์เซอร์นี้ไม่รองรับการเพิ่มรูปจากกล้อง กรุณาใช้ปุ่มเลือกรูปแทน', 'err');
+  }
+  $('cam').value = '';
+});
 $('cancel').addEventListener('click', ()=>{ resetForm(); setMsg('ยกเลิกการแก้ไขแล้ว'); });
 $('month').addEventListener('change', render);
 // ZIP export / restore
@@ -957,72 +1059,78 @@ async function getSlipRootDir(){
   return await getSubDir(dirHandle, 'สลิป');
 }
 async function syncItemsToFolder(items, opts={}){
-  if(!dirHandle) throw new Error('ยังไม่ได้เลือกโฟลเดอร์ปลายทาง');
-  const okPerm = await verifyDirPermission(dirHandle, true);
-  if(!okPerm) throw new Error('ไม่ได้รับสิทธิ์เขียนโฟลเดอร์');
-  const root = await getSlipRootDir();
-  const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
-  const indexById = new Map(sorted.map((x,i)=>[x.id,i]));
-  let written = 0, skipped = 0;
-  for(const x of items){
-    const pics = safePics(x);
-    if(!pics.length) continue;
-    const nIndex = indexById.has(x.id) ? indexById.get(x.id) : 0;
-    for(const f of itemSlipNames(x, nIndex)){
-      const monthDir = await getSubDir(root, f.mm);
-      const catDir = await getSubDir(monthDir, f.cat);
-      let exists = false;
-      try { await catDir.getFileHandle(f.name, {create:false}); exists = true; } catch {}
-      if(exists){ skipped++; continue; }
-      const info = dataUrlToBlobLocal(f.dataUrl);
-      await writeFileToDir(catDir, f.name, info.blob);
-      written++;
-    }
-  }
-  // ลบรูปเก่าออกจากโฟลเดอร์เมื่อลบ/แก้ไขรายการ
+  let reported = false;
+  const finish = (ok,err)=>{ if(reported) return; reported = true; syncDone(ok,err); };
+  syncStart();
   try{
-    const listDir = async h => { const a=[]; for await (const [name, ent] of h.entries()) a.push({name, kind:ent.kind}); return a; };
-    const expected = new Map();
-    for(let i=0;i<sorted.length;i++){
-      for(const f of itemSlipNames(sorted[i], i)){
-        const key = f.mm + '/' + f.cat;
-        if(!expected.has(key)) expected.set(key, new Set());
-        expected.get(key).add(f.name);
+    if(!dirHandle) throw new Error('ยังไม่ได้เลือกโฟลเดอร์ปลายทาง');
+    const okPerm = await verifyDirPermission(dirHandle, true);
+    if(!okPerm) throw new Error('ไม่ได้รับสิทธิ์เขียนโฟลเดอร์');
+    const root = await getSlipRootDir();
+    const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+    const indexById = new Map(sorted.map((x,i)=>[x.id,i]));
+    let written = 0, skipped = 0;
+    for(const x of items){
+      const pics = safePics(x);
+      if(!pics.length) continue;
+      const nIndex = indexById.has(x.id) ? indexById.get(x.id) : 0;
+      for(const f of itemSlipNames(x, nIndex)){
+        const monthDir = await getSubDir(root, f.mm);
+        const catDir = await getSubDir(monthDir, f.cat);
+        let exists = false;
+        try { await catDir.getFileHandle(f.name, {create:false}); exists = true; } catch {}
+        if(exists){ skipped++; continue; }
+        const info = dataUrlToBlobLocal(f.dataUrl);
+        await writeFileToDir(catDir, f.name, info.blob);
+        written++;
       }
     }
-    for(const mm of await listDir(root)){
-      if(mm.kind !== 'directory') continue;
-      const mmHandle = await root.getDirectoryHandle(mm.name);
-      for(const cat of await listDir(mmHandle)){
-        if(cat.kind !== 'directory') continue;
-        const catHandle = await mmHandle.getDirectoryHandle(cat.name);
-        const keep = expected.get(mm.name + '/' + cat.name) || new Set();
-        let hasAny = false;
-        for(const f of await listDir(catHandle)){
-          if(f.kind === 'file' && /\.(jpg|jpeg|png)$/i.test(f.name) && !keep.has(f.name)){
-            try{ await catHandle.removeEntry(f.name); }catch(e){ console.warn(e); }
-          } else hasAny = true;
+    // ลบรูปเก่าออกจากโฟลเดอร์เมื่อลบ/แก้ไขรายการ
+    try{
+      const listDir = async h => { const a=[]; for await (const [name, ent] of h.entries()) a.push({name, kind:ent.kind}); return a; };
+      const expected = new Map();
+      for(let i=0;i<sorted.length;i++){
+        for(const f of itemSlipNames(sorted[i], i)){
+          const key = f.mm + '/' + f.cat;
+          if(!expected.has(key)) expected.set(key, new Set());
+          expected.get(key).add(f.name);
         }
-        if(!hasAny){ try{ await mmHandle.removeEntry(cat.name); }catch(e){ console.warn(e); } }
       }
-      if(!(await listDir(mmHandle)).length){ try{ await root.removeEntry(mm.name); }catch(e){ console.warn(e); } }
-    }
-  }catch(e){ console.warn('folder cleanup skipped', e); }
-  try {
-    const rows = sorted;
-    let csv = '\uFEFFวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป\n';
-    for(const x of rows){ csv += [x.date,typeName(x.type),x.cat,x.desc,x.who,x.note,(+x.amt||0).toFixed(2),safePics(x).length].map(escCsv).join(',') + '\n'; }
-    const mf = await root.getFileHandle('รายการทั้งหมด.csv', {create:true});
-    const w = await mf.createWritable(); await w.write(new Blob([csv], {type:'text/csv;charset=utf-8'})); await w.close();
-  } catch(e) { console.warn('manifest write failed', e); }
-  try {
-    const bf = await root.getFileHandle('backup.json', {create:true});
-    const bw = await bf.createWritable();
-    await bw.write(new Blob([JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})], {type:'application/json'}));
-    await bw.close();
-  } catch(e) { console.warn('folder backup.json write failed', e); }
-  if(!opts.quiet) dirMsg('ซิงก์โฟลเดอร์แล้ว: เขียนใหม่ ' + written + ' รูป, มีอยู่แล้ว ' + skipped + ' รูป (ปลายทาง: ' + (dirHandle.name || 'ที่เลือก') + '/สลิป)', 'ok');
-  return {written, skipped};
+      for(const mm of await listDir(root)){
+        if(mm.kind !== 'directory') continue;
+        const mmHandle = await root.getDirectoryHandle(mm.name);
+        for(const cat of await listDir(mmHandle)){
+          if(cat.kind !== 'directory') continue;
+          const catHandle = await mmHandle.getDirectoryHandle(cat.name);
+          const keep = expected.get(mm.name + '/' + cat.name) || new Set();
+          let hasAny = false;
+          for(const f of await listDir(catHandle)){
+            if(f.kind === 'file' && /\.(jpg|jpeg|png)$/i.test(f.name) && !keep.has(f.name)){
+              try{ await catHandle.removeEntry(f.name); }catch(e){ console.warn(e); }
+            } else hasAny = true;
+          }
+          if(!hasAny){ try{ await mmHandle.removeEntry(cat.name); }catch(e){ console.warn(e); } }
+        }
+        if(!(await listDir(mmHandle)).length){ try{ await root.removeEntry(mm.name); }catch(e){ console.warn(e); } }
+      }
+    }catch(e){ console.warn('folder cleanup skipped', e); }
+    try {
+      const rows = sorted;
+      let csv = '\uFEFFวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป\n';
+      for(const x of rows){ csv += [x.date,typeName(x.type),x.cat,x.desc,x.who,x.note,(+x.amt||0).toFixed(2),safePics(x).length].map(escCsv).join(',') + '\n'; }
+      const mf = await root.getFileHandle('รายการทั้งหมด.csv', {create:true});
+      const w = await mf.createWritable(); await w.write(new Blob([csv], {type:'text/csv;charset=utf-8'})); await w.close();
+    } catch(e) { console.warn('manifest write failed', e); }
+    try {
+      const bf = await root.getFileHandle('backup.json', {create:true});
+      const bw = await bf.createWritable();
+      await bw.write(new Blob([JSON.stringify({version:1, exportedAt:new Date().toISOString(), items:tx})], {type:'application/json'}));
+      await bw.close();
+    } catch(e) { console.warn('folder backup.json write failed', e); }
+    if(!opts.quiet) dirMsg('ซิงก์โฟลเดอร์แล้ว: เขียนใหม่ ' + written + ' รูป, มีอยู่แล้ว ' + skipped + ' รูป (ปลายทาง: ' + (dirHandle.name || 'ที่เลือก') + '/สลิป)', 'ok');
+    finish(true);
+    return {written, skipped};
+  }catch(err){ finish(false, err.message || err); throw err; }
 }
 
 async function pickFolder(){
@@ -1343,8 +1451,29 @@ const slipLinkCell = (folderLinks, x)=>{
   return id ? '=HYPERLINK("https://drive.google.com/drive/folders/' + id + '","ดูสลิป")' : '';
 };
 
+function buildCsvText(items){
+  let csv = '\uFEFFวันที่,ประเภท,หมวดหมู่,รายละเอียด,ผู้เบิก/ผู้ฝาก,เลขที่บิล/หมายเหตุ,จำนวนเงิน,จำนวนรูป\n';
+  for(const x of items) csv += [x.date,typeName(x.type),x.cat,x.desc,x.who,x.note,(+x.amt||0).toFixed(2),safePics(x).length].map(escCsv).join(',') + '\n';
+  return csv;
+}
+async function uploadCsvToDrive(rootId){
+  const name = 'รายการทั้งหมด.csv';
+  const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
+  const csv = buildCsvText(items);
+  const existing = await gFindFile(name, rootId);
+  if(existing){
+    await gFetch('https://www.googleapis.com/upload/drive/v3/files/' + existing + '?uploadType=media', {
+      method:'PATCH', headers:{'Content-Type':'text/csv;charset=utf-8'}, body:csv
+    });
+  } else {
+    await gUploadBlob(name, rootId, new Blob([csv], {type:'text/csv;charset=utf-8'}));
+  }
+}
 async function uploadToDrive(opts={}){
-  if(gUploading){ if(!opts.quiet) gMsg('กำลังอัปโหลดอยู่แล้ว รอสักครู่...'); return; }
+  let reported = false;
+  const finish = (ok,err)=>{ if(reported) return; reported = true; syncDone(ok,err); };
+  syncStart();
+  if(gUploading){ if(!opts.quiet) gMsg('กำลังอัปโหลดอยู่แล้ว รอสักครู่...'); finish(true); return; }
   const btn = $('gd');
   gUploading = true;
   btn.disabled = true;
@@ -1391,10 +1520,12 @@ async function uploadToDrive(opts={}){
         await gUploadBlob(backupName, rootId, backupBlob);
       }
     }catch(err){ console.warn('backup.json upload failed', err); }
+    try{ await uploadCsvToDrive(rootId); }catch(err){ console.warn('CSV upload failed', err); }
     try{ await cleanupDriveSlips(rootId); }catch(err){ console.warn('Drive cleanup failed', err); }
 
     const msg = 'ส่งสลิปเข้า Google Drive เสร็จ: ใหม่ ' + sent + ' รูป, มีแล้ว ' + skip + ' รูป, ผิดพลาด ' + fail + ' รูป (โฟลเดอร์ สลิป/เดือน/ประเภท-หมวดหมู่)';
     gMsg(msg, fail ? 'err' : 'ok');
+    finish(!fail, fail ? msg : '');
   }catch(err){
     console.error(err);
     if(err.message === 'NO_CLIENT_ID'){
@@ -1402,9 +1533,11 @@ async function uploadToDrive(opts={}){
     } else {
       gMsg('ส่งเข้า Google Drive ไม่สำเร็จ: ' + (err.message||err), 'err');
     }
+    finish(false, 'ส่งเข้า Google Drive ไม่สำเร็จ: ' + (err.message||err));
   }finally{
     gUploading = false;
     btn.disabled = false;
+    finish(true);
   }
 }
 
@@ -1594,7 +1727,10 @@ function buildSheetData(folderLinks){
   return { main, byCat, cats };
 }
 async function syncToSheet(opts={}){
-  if(sheetBusy){ sheetQueued = true; if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets อยู่แล้ว รอสักครู่...'); return; }
+  let reported = false;
+  const finish = (ok,err)=>{ if(reported) return; reported = true; syncDone(ok,err); };
+  syncStart();
+  if(sheetBusy){ sheetQueued = true; if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets อยู่แล้ว รอสักครู่...'); finish(true); return; }
   sheetBusy = true;
   try{
     if(!getClientId()) throw new Error('NO_CLIENT_ID');
@@ -1613,11 +1749,14 @@ async function syncToSheet(opts={}){
     const link = $('sheetLink');
     if(link){ link.href = url; link.style.display = ''; link.textContent = 'เปิด Google Sheet ↗'; }
     if(!opts.quiet) gMsg('อัปเดต Google Sheets เสร็จแล้ว (รูปแบบสมุดบัญชี: เงินสำรอง + แยกหมวดหมู่)', 'ok');
+    finish(true);
   }catch(err){
     console.error(err);
     gMsg('อัปเดต Google Sheets ไม่สำเร็จ: ' + (err.message||err), 'err');
+    finish(false, 'อัปเดต Google Sheets ไม่สำเร็จ: ' + (err.message||err));
   }finally{
     sheetBusy = false;
+    finish(true);
     if(sheetQueued){ sheetQueued = false; syncToSheet({quiet:true}); }
   }
 }
@@ -1825,6 +1964,7 @@ async function bootstrapCloud(){
     $('save').disabled = true;
   }
   render();
+  renderSyncBadge('idle');
   document.addEventListener('pointerdown', ()=>bootstrapCloud(), {capture:true});
   // โหลดสคริปต์ Google ล่วงหน้าเพื่อให้ขอสิทธิ์ได้ทันทีเมื่อผู้ใช้โต้ตอบครั้งแรก
   if($('autoG')?.checked && getClientId()) ensureGApi().catch(()=>{});
