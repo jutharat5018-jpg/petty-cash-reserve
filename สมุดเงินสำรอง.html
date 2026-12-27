@@ -360,7 +360,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
       <div class="content">
         <p class="small" style="margin-bottom:10px">
           <b>ตั้งค่าไว้ให้แล้ว ✅</b> กดปุ่ม <b>"เชื่อมต่อ Google Drive (อัตโนมัติ)"</b> ครั้งเดียวเพื่ออนุญาตสิทธิ์ 
-          หลังจากนั้นทุกครั้งที่กดบันทึก/แก้ไข/ลบ รูปสลิปจะอัปโหลดขึ้น Google Drive ที่ <b>สลิป/เดือน/ประเภท-หมวดหมู่/</b> และรายละเอียดจะอัปเดตลง <b>Google Sheet "สมุดเงินสำรอง"</b> อัตโนมัติ (3 ชีต: รายการทั้งหมด / สรุปรายเดือน / สรุปหมวดหมู่)
+          หลังจากนั้นทุกครั้งที่กดบันทึก/แก้ไข/ลบ รูปสลิปจะอัปโหลดขึ้น Google Drive ที่ <b>สลิป/เดือน/ประเภท-หมวดหมู่/</b> และรายละเอียดจะอัปเดตลง <b>Google Sheet "สมุดเงินสำรอง"</b> อัตโนมัติ (รูปแบบสมุดบัญชีเหมือนไฟล์ Excel: ชีต เงินสำรอง + แยกชีตตามหมวดหมู่)
           <br>หมายเหตุ: ต้องล็อกอินด้วยบัญชี Google ที่เพิ่มเป็น Test user (<code>jutharat.aut@pvc.ac.th</code>) และอาจขึ้นหน้าต่างเตือน "แอปยังไม่ได้รับการยืนยัน" → กด <b>Advanced → Go to Petty Cash Reserve (unsafe)</b> ได้เลย
         </p>
         <details style="margin:0 0 10px">
@@ -1282,8 +1282,18 @@ async function uploadToDrive(opts={}){
 
 // Google Sheets auto-sync (uses the same Google Drive OAuth token)
 const SHEET_NAME = 'สมุดเงินสำรอง';
-const SHEET_TABS = ['รายการทั้งหมด', 'สรุปรายเดือน', 'สรุปหมวดหมู่'];
+const SHEET_MAIN = 'เงินสำรอง';
 let sheetBusy = false, sheetQueued = false, sheetUrl = '';
+
+function sheetDate(iso){
+  const m = String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(iso||'');
+}
+function monthNameTH(mm){
+  const names = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+  const mi = Math.max(1, Math.min(12, +(mm||'').split('-')[1]||0)) - 1;
+  return names[mi] || mm || '';
+}
 
 async function gFindFileByMime(name, mime, parentId){
   const q = "name='" + gQ(name) + "' and mimeType='" + mime + "' and '" + parentId + "' in parents and trashed=false";
@@ -1300,22 +1310,25 @@ async function gEnsureSheet(){
   });
   return created.id;
 }
-async function gEnsureSheetTabs(id){
+async function gEnsureSheetTabs(id, wanted){
   const meta = await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title,sheets.properties.sheetId,spreadsheetUrl');
   const sheets = meta.sheets || [];
   const titles = sheets.map(x => x.properties.title);
   const requests = [];
-  if(!titles.includes(SHEET_TABS[0])){
-    if(sheets.length){
-      requests.push({updateSheetProperties:{properties:{sheetId:sheets[0].properties.sheetId, title:SHEET_TABS[0]}, fields:'title'}});
-      titles[0] = SHEET_TABS[0];
-    } else {
-      requests.push({addSheet:{properties:{title:SHEET_TABS[0]}}});
-      titles.push(SHEET_TABS[0]);
+  if(wanted.length){
+    if(!titles.includes(wanted[0])){
+      if(sheets.length){
+        requests.push({updateSheetProperties:{properties:{sheetId:sheets[0].properties.sheetId, title:wanted[0]}, fields:'title'}});
+        titles[0] = wanted[0];
+      } else {
+        requests.push({addSheet:{properties:{title:wanted[0], index:0}}});
+        titles.push(wanted[0]);
+      }
     }
-  }
-  for(const t of SHEET_TABS.slice(1)){
-    if(!titles.includes(t)) requests.push({addSheet:{properties:{title:t}}});
+    for(let i=1;i<wanted.length;i++){
+      const t = wanted[i];
+      if(!titles.includes(t)) requests.push({addSheet:{properties:{title:t, index:i}}});
+    }
   }
   if(requests.length){
     await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
@@ -1324,7 +1337,23 @@ async function gEnsureSheetTabs(id){
       body: JSON.stringify({requests})
     });
   }
-  return meta.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+  // delete known old auto tabs no longer wanted (keep at least 1)
+  const meta2 = await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title,sheets.properties.sheetId,spreadsheetUrl');
+  const sheets2 = meta2.sheets || [];
+  const oldNames = new Set(['รายการทั้งหมด','สรุปรายเดือน','สรุปหมวดหมู่']);
+  const delReq = [];
+  for(const sh of sheets2){
+    if(!wanted.includes(sh.properties.title) && oldNames.has(sh.properties.title) && (sheets2.length - delReq.length) > 1){
+      delReq.push({deleteSheet:{sheetId: sh.properties.sheetId}});
+    }
+  }
+  if(delReq.length){
+    await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({requests:delReq})
+    });
+  }
+  const meta3 = delReq.length ? await gFetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=spreadsheetUrl') : meta2;
+  return meta3.spreadsheetUrl || meta2.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + id + '/edit');
 }
 async function gSetSheetValues(id, tab, rows){
   const tabName = "'" + tab.replace(/'/g, "''") + "'";
@@ -1341,31 +1370,66 @@ async function gSetSheetValues(id, tab, rows){
 }
 function buildSheetData(){
   const sorted = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
-  const rows = [['วันที่','เดือน','ประเภท','หมวดหมู่','จำนวนเงิน (บาท)','รายละเอียด','ผู้เบิก/ผู้ฝาก','เลขที่บิล/หมายเหตุ','จำนวนรูปสลิป','โฟลเดอร์สลิป']];
-  for(const x of sorted){
-    const nPics = safePics(x).length;
-    const folder = nPics ? ('สลิป/' + clean(monthKey(x.date) || 'ไม่ระบุเดือน') + '/' + typeShort(x.type) + '-' + clean(x.cat || 'ไม่ระบุหมวด')) : '';
-    rows.push([x.date||'', monthKey(x.date)||'', typeName(x.type), x.cat||'ไม่ระบุหมวด', Number(x.amt)||0, x.desc||'', x.who||'', x.note||'', nPics, folder]);
-  }
-  const months = [...group(tx, x=>monthKey(x.date)).keys()].filter(Boolean).sort();
-  const mrows = [['เดือน','ยกมา','เงินฝาก','เบิกออก','คงเหลือ','จำนวนรายการ']];
+  const months = [...group(sorted, x=>monthKey(x.date)).keys()].filter(Boolean).sort();
+
+  // Main ledger sheet (matches Excel: เงินสำรอง)
+  const main = [['เงินสำรอง'], ['เดือน','วันที่','รายการ','ฝาก','ถอน','คงเหลือ','','สรุป','จำนวนเงิน']];
   let carry = 0;
-  for(const mm of months){
-    const cur = tx.filter(x=>monthKey(x.date)===mm);
+  for(let mi=0; mi<months.length; mi++){
+    const mm = months[mi];
+    const cur = sorted.filter(x=>monthKey(x.date)===mm);
+    const mName = monthNameTH(mm);
+    let bal = carry;
+    const startRow = main.length;
+
+    // opening balance row (like "ยอดยกมา")
+    if(mi > 0 || carry !== 0){
+      main.push([mName, '', 'ยอดยกมา', carry || '', '', carry, '', '', '']);
+    }
+
+    for(const x of cur){
+      const amt = Number(x.amt)||0;
+      const isIn = x.type === 'in';
+      if(isIn) bal += amt; else bal -= amt;
+      const isFirst = (main.length === startRow);
+      main.push([isFirst ? mName : '', sheetDate(x.date), x.desc || x.cat || (isIn ? 'เงินเข้า' : 'เบิกออก'), isIn ? amt : '', !isIn ? amt : '', bal, '', '', '']);
+    }
+
     const inSum = sumAmt(cur.filter(x=>x.type==='in'));
     const outSum = sumAmt(cur.filter(x=>x.type==='out'));
-    mrows.push([thM(mm), carry, inSum, outSum, carry + inSum - outSum, cur.length]);
-    carry += inSum - outSum;
+    const ensureRow = (idx)=>{ while(main.length <= idx) main.push(['','','','','','','','','']); };
+    // place summary block at the month start row (right side, like Excel)
+    ensureRow(startRow);     if(main[startRow])   { main[startRow][7] = 'เงินฝาก';  main[startRow][8] = inSum; }
+    ensureRow(startRow+1);   if(main[startRow+1]) { main[startRow+1][7] = 'ถอนรวม';  main[startRow+1][8] = outSum; }
+    ensureRow(startRow+2);   if(main[startRow+2]) { main[startRow+2][7] = 'คงเหลือ'; main[startRow+2][8] = bal; }
+    ensureRow(startRow+3);   if(main[startRow+3]) { main[startRow+3][7] = 'ยอดยกไป'; main[startRow+3][8] = bal; }
+    carry = bal;
+    main.push(['','','','','','','','','']); // spacer between months
   }
-  const crows = [['เดือน','ประเภท','หมวดหมู่','จำนวนรายการ','ยอดรวม (บาท)']];
-  for(const mm of months){
-    for(const type of ['in','out']){
-      const grp = [...group(tx.filter(x=>monthKey(x.date)===mm && x.type===type), x=>x.cat||'ไม่ระบุหมวด')]
-        .sort((a,b)=>sumAmt(b[1])-sumAmt(a[1]));
-      for(const [cat, items] of grp) crows.push([thM(mm), typeName(type), cat, items.length, sumAmt(items)]);
+  if(sorted.length === 0) main.push(['-','','ยังไม่มีรายการ','','','', '', 'คงเหลือ', 0]);
+
+  // Per-category sheets (like ค่าส่งของ / ค่าใช้จ่ายในบริษัท)
+  const cats = [...new Set(sorted.map(x => (x.cat||'ไม่ระบุหมวด').trim()).filter(Boolean))];
+  const byCat = {};
+  for(const cat of cats){
+    const items = sorted.filter(x => (x.cat||'ไม่ระบุหมวด').trim() === cat);
+    const rows = [[cat], ['เดือน','วันที่','รายการ','จำนวนเงิน','','ยอดรวม']];
+    let total = 0, lastMM = '';
+    for(const x of items){
+      const mm = monthKey(x.date);
+      const mName = monthNameTH(mm);
+      const amt = Number(x.amt)||0;
+      total += (x.type === 'in' ? amt : amt); // show amount
+      rows.push([mm!==lastMM ? mName : '', sheetDate(x.date), x.desc|| (x.type==='in'?'เงินเข้า':'เบิกออก'), (x.type==='in'?amt:amt), '', '']);
+      lastMM = mm;
     }
+    // place total on the right like Excel
+    if(rows.length > 2) rows[2][5] = total; else rows.push(['','','ยอดรวม',total,'','']);
+    rows.push(['','','ยอดรวม',total,'','']);
+    byCat[cat] = rows;
   }
-  return { [SHEET_TABS[0]]: rows, [SHEET_TABS[1]]: mrows, [SHEET_TABS[2]]: crows };
+
+  return { main, byCat, cats };
 }
 async function syncToSheet(opts={}){
   if(sheetBusy){ sheetQueued = true; if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets อยู่แล้ว รอสักครู่...'); return; }
@@ -1375,13 +1439,15 @@ async function syncToSheet(opts={}){
     await ensureGAuth();
     if(!opts.quiet) gMsg('กำลังอัปเดต Google Sheets...');
     const id = await gEnsureSheet();
-    const url = await gEnsureSheetTabs(id);
-    sheetUrl = url;
     const data = buildSheetData();
-    for(const tab of SHEET_TABS) await gSetSheetValues(id, tab, data[tab]);
+    const wanted = [SHEET_MAIN, ...data.cats];
+    const url = await gEnsureSheetTabs(id, wanted);
+    sheetUrl = url;
+    await gSetSheetValues(id, SHEET_MAIN, data.main);
+    for(const cat of data.cats) await gSetSheetValues(id, cat, data.byCat[cat]);
     const link = $('sheetLink');
-    if(link){ link.href = url; link.style.display = ''; }
-    if(!opts.quiet) gMsg('อัปเดต Google Sheets เสร็จแล้ว (รายการทั้งหมด / สรุปรายเดือน / สรุปหมวดหมู่)', 'ok');
+    if(link){ link.href = url; link.style.display = ''; link.textContent = 'เปิด Google Sheet ↗'; }
+    if(!opts.quiet) gMsg('อัปเดต Google Sheets เสร็จแล้ว (รูปแบบสมุดบัญชี: เงินสำรอง + แยกหมวดหมู่)', 'ok');
   }catch(err){
     console.error(err);
     gMsg('อัปเดต Google Sheets ไม่สำเร็จ: ' + (err.message||err), 'err');
@@ -1390,6 +1456,7 @@ async function syncToSheet(opts={}){
     if(sheetQueued){ sheetQueued = false; syncToSheet({quiet:true}); }
   }
 }
+
 function autoSyncSheet(){
   if($('autoG')?.checked && getClientId() && hasGToken()) syncToSheet({quiet:true}).catch(()=>{});
 }
