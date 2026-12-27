@@ -1197,11 +1197,15 @@ async function gCreateFolder(name, parentId){
 }
 async function gEnsureFolder(name, parentId, cache){
   const key = parentId + '/' + name;
+  // เก็บ Promise ไว้ใน cache เพื่อไม่ให้สองงานที่รันพร้อมกันสร้างโฟลเดอร์ชื่อเดียวซ้ำ
   if(cache.has(key)) return cache.get(key);
-  let id = await gFindFolder(name, parentId);
-  if(!id) id = await gCreateFolder(name, parentId);
-  cache.set(key, id);
-  return id;
+  const p = (async ()=>{
+    let id = await gFindFolder(name, parentId);
+    if(!id) id = await gCreateFolder(name, parentId);
+    return id;
+  })();
+  cache.set(key, p);
+  try{ return await p; }catch(e){ cache.delete(key); throw e; }
 }
 async function gFindFile(name, parentId){
   const q = "name='" + gQ(name) + "' and '" + parentId + "' in parents and trashed=false";
@@ -1262,6 +1266,14 @@ async function cleanupDriveSlips(rootId){
       else if(!(isRoot && f.name === 'backup.json') && !expected.has(f.name) && /\.(jpg|jpeg|png)$/i.test(f.name)){
         try{ await gFetch('https://www.googleapis.com/drive/v3/files/' + f.id, {method:'DELETE'}); removed++; }
         catch(e){ console.warn('delete stale slip failed', e); }
+      }
+    }
+    // ลบโฟลเดอร์ย่อยที่ว่างเปล่า (เช่น เดือน/หมวดที่ลบรายการจนหมด)
+    if(!isRoot){
+      const left = await gListChildren(id);
+      if(!left.length){
+        try{ await gFetch('https://www.googleapis.com/drive/v3/files/' + id, {method:'DELETE'}); removed++; }
+        catch(e){ console.warn('delete empty folder failed', e); }
       }
     }
     return removed;
