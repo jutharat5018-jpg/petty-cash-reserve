@@ -1532,9 +1532,13 @@ function initTheme(){
   }
   render();
   // Auto-sync on open when already connected (no popup). If token expired, user clicks Connect once.
-  if($('autoG')?.checked && getClientId() && hasGToken()){
-    autoSyncSheet();
-    uploadToDrive({quiet:true}).catch(()=>{});
+  if($('autoG')?.checked && getClientId()){
+    if(hasGToken()){
+      autoSyncSheet();
+      uploadToDrive({quiet:true}).catch(()=>{});
+    } else {
+      gMsg('เปิดการซิงก์อัตโนมัติไว้ แต่สิทธิ์ Google หมดอายุ — กด "เชื่อมต่อ Google Drive (อัตโนมัติ)" 1 ครั้งเพื่อซิงก์ต่อ', 'err');
+    }
   }
 })();
 </script>
