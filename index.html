@@ -1253,17 +1253,21 @@ async function gListChildren(parentId){
 // ลบรูปเก่าใน Drive เมื่อลบ/แก้ไขรายการ (ในโฟลเดอร์ สลิป เท่านั้น)
 async function cleanupDriveSlips(rootId){
   const items = [...tx].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id)));
-  const expected = new Set();
+  const expected = new Map(); // ชื่อไฟล์ -> โฟลเดอร์ที่ถูกต้อง (กันรูปซ้ำในโฟลเดอร์เดือน/หมวดที่ซ้ำกัน)
   for(let n=0; n<items.length; n++){
-    const pics = safePics(items[n]);
-    for(let i=0; i<pics.length; i++) expected.add(slipFileName(items[n], n, i, slipExt(pics[i])));
+    const x = items[n];
+    const pics = safePics(x);
+    if(!pics.length) continue;
+    const monthFolder = await gEnsureFolder(clean(monthKey(x.date) || 'ไม่ระบุเดือน'), rootId, gFolderCache);
+    const catFolder = await gEnsureFolder(typeShort(x.type) + '-' + clean(x.cat||'ไม่ระบุหมวด'), monthFolder, gFolderCache);
+    for(let i=0; i<pics.length; i++) expected.set(slipFileName(x, n, i, slipExt(pics[i])), catFolder);
   }
   const walk = async (id, isRoot)=>{
     let removed = 0;
     const kids = await gListChildren(id);
     for(const f of kids){
       if(f.mimeType === 'application/vnd.google-apps.folder') removed += await walk(f.id, false);
-      else if(!(isRoot && f.name === 'backup.json') && !expected.has(f.name) && /\.(jpg|jpeg|png)$/i.test(f.name)){
+      else if(!(isRoot && f.name === 'backup.json') && /\.(jpg|jpeg|png)$/i.test(f.name) && expected.get(f.name) !== id){
         try{ await gFetch('https://www.googleapis.com/drive/v3/files/' + f.id, {method:'DELETE'}); removed++; }
         catch(e){ console.warn('delete stale slip failed', e); }
       }
