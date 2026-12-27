@@ -317,6 +317,8 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
     <div class="table-wrap" id="monthly"></div>
   </section>
 
+  <!-- ซ่อนส่วนตั้งค่า/สำรองข้อมูลออกจากหน้าจอ แต่โค้ดยังทำงานอัตโนมัติเบื้องหลัง -->
+  <div id="cloudUI" style="display:none">
   <h2>บันทึกลงโฟลเดอร์ "สลิป" อัตโนมัติ (แนะนำสำหรับ Google Drive)</h2>
   <section>
     <div class="note">
@@ -392,6 +394,7 @@ dialog .dlgbar{display:flex;justify-content:space-between;gap:10px;align-items:c
       </div>
     </details>
   </section>
+  </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
@@ -668,7 +671,8 @@ async function saveTx(e){
     if($('autoG')?.checked && getClientId() && hasGToken()){
       uploadToDrive({quiet:false, onlyIds:new Set([savedItem.id])}).catch(err=>console.error(err));
     } else if($('autoG')?.checked && getClientId()){
-      gMsg('บันทึกแล้ว แต่ยังไม่ได้เชื่อมต่อ Google Drive — กด "เชื่อมต่อ Google Drive (อัตโนมัติ)" ครั้งเดียวเพื่อเปิดการซิงก์อัตโนมัติ', 'err');
+      gMsg('บันทึกแล้ว — กำลังเชื่อมต่อ Google Drive อัตโนมัติ...');
+      ensureAutoGoogle();
     }
     if(typeof autoSyncSheet === 'function') autoSyncSheet();
   }catch(err){
@@ -881,6 +885,7 @@ function dirMsg(text, kind){
   if(!el) return;
   el.textContent = text || '';
   el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
+  if(text && kind === 'err') showToast(text, 'err');
 }
 
 function idbOpenSimple(){
@@ -1054,6 +1059,7 @@ function gMsg(text, kind){
   if(!el) return;
   el.textContent = text || '';
   el.className = 'small ' + (kind==='err' ? 'out' : kind==='ok' ? 'in' : '');
+  if(text && kind === 'err') showToast(text, 'err'); // ส่วนตั้งค่าถูกซ่อน จึงแจ้งเฉพาะข้อผิดพลาดผ่าน toast
 }
 function getClientId(){ return localStorage.getItem(G_CLIENT_KEY) || DEFAULT_G_CLIENT_ID; }
 function hasGToken(){
@@ -1144,6 +1150,7 @@ async function connectDrive(){
     $('autoG').checked = true;
     localStorage.setItem(AUTO_G_KEY, '1');
     gMsg('เชื่อมต่อ Google Drive สำเร็จ! กำลังซิงก์สลิปที่มีอยู่...', 'ok');
+    showToast('เชื่อมต่อ Google Drive สำเร็จ! กำลังซิงก์อัตโนมัติ...', 'ok');
     await uploadToDrive({quiet:false});
     await syncToSheet({quiet:true});
   }catch(err){
@@ -1476,8 +1483,32 @@ function initGoogleUI(){
   const cid = getClientId();
   $('gClientId').value = cid;
   $('gOrigin').textContent = currentOrigin();
-  $('autoG').checked = localStorage.getItem(AUTO_G_KEY) === '1';
+  // เปิดการซิงก์อัตโนมัติเป็นค่าเริ่มต้น (ปิดได้เท่านั้นผ่านการตั้งค่าที่ซ่อนไว้)
+  $('autoG').checked = localStorage.getItem(AUTO_G_KEY) !== '0';
+  localStorage.setItem(AUTO_G_KEY, '1');
   $('gHint').textContent = setupHint();
+}
+
+// ขอสิทธิ์ Google แบบอัตโนมัติเมื่อผู้ใช้เริ่มใช้งานครั้งแรก (ห้ามเด้ง popup ก่อนผู้ใช้โต้ตอบ)
+let autoConnectStarted = false, autoConnectCooldown = 0;
+async function ensureAutoGoogle(){
+  if(autoConnectStarted || !$('autoG')?.checked || !getClientId()) return;
+  if(Date.now() < autoConnectCooldown) return;
+  if(hasGToken()) return;
+  autoConnectStarted = true;
+  try{
+    await ensureGAuth();
+    $('autoG').checked = true;
+    localStorage.setItem(AUTO_G_KEY, '1');
+    showToast('เชื่อมต่อ Google Drive สำเร็จ — ซิงก์สลิปและ Google Sheet อัตโนมัติแล้ว', 'ok');
+    await uploadToDrive({quiet:true});
+    await syncToSheet({quiet:true});
+  }catch(err){
+    console.warn('auto Google connect:', err);
+    autoConnectCooldown = Date.now() + 60000;
+  }finally{
+    autoConnectStarted = false;
+  }
 }
 const THEME_KEY = 'theme_pref';
 function applyTheme(t){
@@ -1531,14 +1562,14 @@ function initTheme(){
     $('save').disabled = true;
   }
   render();
-  // Auto-sync on open when already connected (no popup). If token expired, user clicks Connect once.
-  if($('autoG')?.checked && getClientId()){
-    if(hasGToken()){
-      autoSyncSheet();
-      uploadToDrive({quiet:true}).catch(()=>{});
-    } else {
-      gMsg('เปิดการซิงก์อัตโนมัติไว้ แต่สิทธิ์ Google หมดอายุ — กด "เชื่อมต่อ Google Drive (อัตโนมัติ)" 1 ครั้งเพื่อซิงก์ต่อ', 'err');
-    }
+  // โหลดสคริปต์ Google ล่วงหน้าเพื่อให้ขอสิทธิ์ได้ทันทีเมื่อผู้ใช้โต้ตอบครั้งแรก
+  if($('autoG')?.checked && getClientId()) ensureGApi().catch(()=>{});
+  // Auto-sync on open when already connected (no popup).
+  if($('autoG')?.checked && getClientId() && hasGToken()){
+    autoSyncSheet();
+    uploadToDrive({quiet:true}).catch(()=>{});
+  } else {
+    document.addEventListener('pointerdown', ()=>ensureAutoGoogle(), {capture:true});
   }
 })();
 </script>
