@@ -1531,6 +1531,11 @@ function initTheme(){
     $('save').disabled = true;
   }
   render();
+  // Auto-sync on open when already connected (no popup). If token expired, user clicks Connect once.
+  if($('autoG')?.checked && getClientId() && hasGToken()){
+    autoSyncSheet();
+    uploadToDrive({quiet:true}).catch(()=>{});
+  }
 })();
 </script>
 </body>
